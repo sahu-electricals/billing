@@ -37,6 +37,7 @@ async function tx(stores, mode, work) {
 export const allItems = () => tx(["items"], "readonly", (items) => ask(items.getAll()));
 export const saveItem = (item) => tx(["items"], "readwrite", (items) => ask(items.put(item)));
 export const deleteItem = (code) => tx(["items"], "readwrite", (items) => ask(items.delete(code)));
+export const saveBill = (bill) => tx(["bills"], "readwrite", (bills) => ask(bills.put(bill)));
 export const allBills = () => tx(["bills"], "readonly", (bills) => ask(bills.getAll()));
 
 async function moveStock(items, lines, sign) {

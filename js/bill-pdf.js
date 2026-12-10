@@ -24,7 +24,7 @@ function loadImage(src) {
 
 let artwork;
 const loadArtwork = () =>
-  (artwork ??= Promise.all([loadImage("assets/bill-form.jpg"), loadImage("assets/logo.png")]));
+  (artwork ??= Promise.all([loadImage("assets/bill-form.jpg"), loadImage("assets/logo.webp")]));
 
 /** Writes text, shrinking it until it fits the box. */
 function write(ctx, text, x, y, maxWidth, { size = 46, align = "left", bold = false } = {}) {
@@ -102,14 +102,38 @@ export async function drawBill(bill) {
   });
 }
 
-export async function billPdf(bill) {
+/** A smaller copy for the screen: scaling the full page down in CSS looks rough. */
+export function preview(canvas, width) {
+  const small = document.createElement("canvas");
+  small.width = width;
+  small.height = Math.round((canvas.height / canvas.width) * width);
+  const ctx = small.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(canvas, 0, 0, small.width, small.height);
+  return small;
+}
+
+const jpeg = (canvas) =>
+  new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("jpeg failed"))), "image/jpeg", 0.85),
+  );
+
+/**
+ * The bill as a PDF, plus one image per page (for printing). toBlob encodes
+ * off the main thread, so the screen doesn't freeze while it works.
+ */
+export async function billPdf(bill, canvases) {
+  canvases ??= await drawBill(bill);
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
-  (await drawBill(bill)).forEach((canvas, i) => {
+  const images = [];
+  for (const [i, canvas] of canvases.entries()) {
+    const page = await jpeg(canvas);
+    images.push(URL.createObjectURL(page));
     if (i) pdf.addPage();
-    pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, 297);
-  });
-  return pdf.output("blob");
+    pdf.addImage(new Uint8Array(await page.arrayBuffer()), "JPEG", 0, 0, 210, 297);
+  }
+  return { blob: pdf.output("blob"), images };
 }
 
 export const pdfName = (bill) => `Sahu-Bill-${bill.no}.pdf`;

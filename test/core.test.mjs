@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addDays,
   billTotal,
   cleanPhone,
   lineAmount,
@@ -51,4 +52,10 @@ test("WhatsApp link goes to the customer's number", () => {
   const url = whatsappLink("9302655580", bill, "https://example.com/view.html#abc");
   assert.ok(url.startsWith("https://wa.me/919302655580?text="));
   assert.match(decodeURIComponent(url), /₹7,950.25/);
+});
+
+test("calendar days, across months and years", () => {
+  assert.equal(addDays("2026-12-10", -1), "2026-12-09");
+  assert.equal(addDays("2026-03-01", -1), "2026-02-28");
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
 });

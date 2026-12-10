@@ -7,3 +7,6 @@ export const LOGIN = {
 
 // The first bill number, used only when no bill has been made yet.
 export const FIRST_BILL_NO = 1;
+
+// Items with this many or fewer left are shown as "low stock".
+export const LOW_STOCK = 2;

@@ -2,108 +2,245 @@
 <html lang="hi">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
     <meta name="theme-color" content="#12305c" />
     <title>साहू बिलिंग · Sahu Billing</title>
+    <link rel="manifest" href="manifest.json" />
     <link rel="icon" href="assets/icon.png" />
     <link rel="apple-touch-icon" href="assets/icon.png" />
     <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
+    <!-- Login -->
     <section id="login" class="login" hidden>
-      <form id="login-form" class="card">
-        <img src="assets/logo.png" alt="Sahu Motor Rewinding Workshop and Electricals" />
-        <label>आईडी <small>Login ID</small><input name="id" autocomplete="username" autocapitalize="off" required /></label>
-        <label>पासवर्ड <small>Password</small><input name="password" type="password" autocomplete="current-password" required /></label>
-        <p id="login-error" class="error" role="alert"></p>
-        <button class="btn btn--red">अंदर जाएं · Log in</button>
+      <form id="login-form" class="login__card" novalidate>
+        <img class="login__logo" src="assets/logo.webp" alt="Sahu Motor Rewinding Workshop and Electricals" />
+        <p class="login__title">दुकान बिलिंग <small>Shop billing</small></p>
+        <label class="field">
+          <span>आईडी <small>Login ID</small></span>
+          <input name="id" autocomplete="username" autocapitalize="off" spellcheck="false" />
+        </label>
+        <label class="field">
+          <span>पासवर्ड <small>Password</small></span>
+          <span class="pw">
+            <input name="password" type="password" autocomplete="current-password" />
+            <button id="pw-eye" type="button" class="icon-btn" aria-label="Show password" aria-pressed="false">
+              <i data-icon="eye"></i>
+            </button>
+          </span>
+        </label>
+        <p id="login-error" class="alert" role="alert" hidden></p>
+        <button class="btn btn--primary btn--block">अंदर जाएं · Log in</button>
       </form>
     </section>
 
     <div id="app" hidden>
-      <header class="top">
-        <img src="assets/logo.png" alt="Sahu" />
-        <nav>
-          <a href="#bill">🧾 <span>बिल<small>Billing</small></span></a>
-          <a href="#stock">📦 <span>स्टॉक<small>Stock</small></span></a>
-          <a href="#log">📒 <span>बिक्री<small>Sales log</small></span></a>
+      <header id="top" class="top">
+        <img class="top__logo" src="assets/logo.webp" alt="Sahu Motor Rewinding" />
+        <nav id="tabs" class="tabs" aria-label="Pages">
+          <span class="tabs__pill" aria-hidden="true"></span>
+          <a href="#bill"><i data-icon="bill"></i><span>बिल<small>Billing</small></span></a>
+          <a href="#stock"><i data-icon="box"></i><span>स्टॉक<small>Stock</small></span></a>
+          <a href="#log"><i data-icon="list"></i><span>बिक्री<small>Sales</small></span></a>
         </nav>
-        <button id="logout" class="link">Log out</button>
+        <button id="logout" class="icon-btn" type="button" aria-label="Log out" title="Log out">
+          <i data-icon="logout"></i>
+        </button>
       </header>
 
       <!-- Billing -->
-      <main id="page-bill" class="page">
-        <div class="card two">
-          <label>ग्राहक का नाम <small>Customer name</small><input id="customer" autocomplete="off" maxlength="60" /></label>
-          <label>WhatsApp नंबर <small>Customer's mobile</small><input id="phone" inputmode="tel" maxlength="16" autocomplete="off" /></label>
-        </div>
-        <div class="card">
-          <h2>सामान <small>Items: type the item number</small></h2>
-          <div id="lines"></div>
-          <button id="add-line" type="button" class="btn btn--light">+ और सामान · Add item</button>
-        </div>
-        <p id="bill-error" class="error" role="alert"></p>
-        <div class="total-bar">
-          <div><small>कुल · Total</small><strong id="total">₹0</strong></div>
-          <button id="make-bill" class="btn btn--red">बिल बनाएं · Make bill</button>
+      <main id="page-bill" class="page" hidden>
+        <div class="bill-layout">
+          <div class="bill-main">
+            <section class="card">
+              <h2 class="card__title">ग्राहक <small>Customer</small></h2>
+              <div class="cust">
+                <label class="field">
+                  <span>नाम <small>Name</small></span>
+                  <span class="affix"
+                    ><i data-icon="user"></i
+                    ><input id="customer" autocomplete="off" maxlength="60" enterkeyhint="next"
+                  /></span>
+                </label>
+                <label class="field">
+                  <span>WhatsApp नंबर <small>Mobile (optional)</small></span>
+                  <span class="affix affix--text"
+                    ><b>+91</b
+                    ><input id="phone" type="tel" inputmode="numeric" maxlength="16" autocomplete="off" enterkeyhint="next"
+                  /></span>
+                </label>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card__head">
+                <h2 class="card__title">सामान <small>Items</small></h2>
+                <button id="clear-bill" type="button" class="link">सब साफ़ करें · Clear</button>
+              </div>
+              <p class="hint">नंबर या नाम लिखें, बाकी अपने आप भर जाएगा · Type a code or a name</p>
+              <div class="line-head" aria-hidden="true">
+                <span></span><span>नंबर</span><span>सामान</span><span>मात्रा</span><span>दर ₹</span><span>रकम</span><span></span>
+              </div>
+              <div id="lines"></div>
+              <button id="add-line" type="button" class="btn btn--ghost btn--block add-line">
+                <i data-icon="plus"></i> और सामान · Add item
+              </button>
+            </section>
+          </div>
+
+          <aside class="summary" aria-label="Bill total">
+            <div class="summary__info">
+              <small id="count">अभी कोई सामान नहीं · No items yet</small>
+              <strong id="total" class="num">₹0</strong>
+            </div>
+            <button id="make-bill" type="button" class="btn btn--primary" title="Ctrl + Enter">बिल बनाएं · Make bill</button>
+          </aside>
         </div>
       </main>
 
       <!-- Stock -->
-      <main id="page-stock" class="page">
-        <form id="item-form" class="card">
-          <h2 id="item-title">नया सामान जोड़ें · Add item</h2>
-          <div class="item-form">
-            <label class="photo">
-              <img id="photo-preview" alt="" hidden />
-              <span id="photo-hint">📷<br />फोटो<br /><small>Photo</small></span>
-              <input id="photo" type="file" accept="image/*" />
-            </label>
-            <div class="fields">
-              <label>आइटम नंबर <small>Item code</small><input name="code" required maxlength="20" autocomplete="off" /></label>
-              <label>नाम <small>Item name</small><input name="name" required maxlength="80" autocomplete="off" /></label>
-              <label>दर ₹ <small>Price of one</small><input name="price" type="number" min="0" step="0.01" required /></label>
-              <label>स्टॉक में <small>Quantity available</small><input name="qty" type="number" step="0.01" required /></label>
-            </div>
-          </div>
-          <p id="item-error" class="error" role="alert"></p>
-          <div class="row">
-            <button class="btn btn--red">सेव करें · Save item</button>
-            <button type="reset" class="btn btn--light">साफ़ करें · Clear</button>
-          </div>
-        </form>
-        <input id="stock-search" class="search" type="search" placeholder="खोजें: नंबर या नाम · Search" />
-        <ul id="stock-list" class="grid"></ul>
-        <div class="card backup">
-          <p>सारा डेटा इसी फोन/कंप्यूटर में सेव है। हफ्ते में एक बार बैकअप लें।<br /><small>All data is saved on this device only. Take a backup every week.</small></p>
-          <div class="row">
-            <button id="backup" type="button" class="btn btn--light">⬇ बैकअप लें · Backup</button>
-            <label class="btn btn--light">⬆ वापस लाएं · Restore<input id="restore" type="file" accept=".json" hidden /></label>
-          </div>
+      <main id="page-stock" class="page" hidden>
+        <div class="toolbar">
+          <label class="search">
+            <i data-icon="search"></i>
+            <input id="stock-search" type="search" placeholder="नंबर या नाम से खोजें · Search" aria-label="Search stock" />
+          </label>
+          <button id="new-item" type="button" class="btn btn--primary"><i data-icon="plus"></i>नया सामान</button>
         </div>
+        <div id="stock-chips" class="chips" role="group" aria-label="Show">
+          <button type="button" class="chip" data-f="all" aria-pressed="true">सब · All <b id="c-all">0</b></button>
+          <button type="button" class="chip chip--warn" data-f="low" aria-pressed="false">
+            कम स्टॉक · Low <b id="c-low">0</b>
+          </button>
+        </div>
+        <ul id="stock-list" class="grid"></ul>
+        <section id="backup-card" class="card backup">
+          <div>
+            <h2 class="card__title">बैकअप <small>Backup</small></h2>
+            <p class="backup__text">
+              सारा डेटा इसी फोन/कंप्यूटर में सेव है। हफ्ते में एक बार बैकअप लें।
+              <small>All data is saved on this device only.</small>
+            </p>
+            <p id="backup-note" class="backup__note"></p>
+          </div>
+          <div class="row">
+            <button id="backup" type="button" class="btn btn--ghost"><i data-icon="download"></i>बैकअप लें · Backup</button>
+            <label class="btn btn--ghost"
+              ><i data-icon="upload"></i>वापस लाएं · Restore<input id="restore" type="file" accept=".json,application/json" hidden
+            /></label>
+          </div>
+        </section>
       </main>
 
-      <!-- Sales log -->
-      <main id="page-log" class="page">
-        <input id="log-search" class="search" type="search" placeholder="खोजें: ग्राहक, मोबाइल, सामान या बिल नंबर · Search" />
-        <p id="log-summary" class="summary"></p>
-        <ul id="log-list" class="log"></ul>
+      <!-- Sales -->
+      <main id="page-log" class="page" hidden>
+        <div class="tiles">
+          <div class="tile tile--main"><small>आज की बिक्री · Today</small><strong id="t-today" class="num">₹0</strong></div>
+          <div class="tile"><small>आज के बिल · Bills today</small><strong id="t-count" class="num">0</strong></div>
+          <div class="tile"><small>इस महीने · This month</small><strong id="t-month" class="num">₹0</strong></div>
+        </div>
+        <label class="search">
+          <i data-icon="search"></i>
+          <input id="log-search" type="search" placeholder="ग्राहक, मोबाइल, सामान या बिल नंबर · Search" aria-label="Search bills" />
+        </label>
+        <div id="log-list" class="log"></div>
       </main>
     </div>
 
-    <dialog id="done">
-      <h2 id="done-title"></h2>
-      <img id="done-preview" alt="Bill preview" />
-      <button id="send-wa" class="btn btn--green">WhatsApp पर भेजें · Send on WhatsApp</button>
-      <button id="share-pdf" class="btn btn--light">PDF फाइल शेयर करें · Share PDF file</button>
-      <button id="save-pdf" class="btn btn--light">PDF डाउनलोड · Download PDF</button>
-      <button id="close-done" class="link">बंद करें · Close</button>
+    <!-- Add / edit an item -->
+    <dialog id="item-sheet" class="sheet" aria-labelledby="item-title">
+      <form id="item-form" class="sheet__body" novalidate>
+        <div class="sheet__grip" aria-hidden="true"></div>
+        <div class="sheet__head">
+          <h2 id="item-title">नया सामान · New item</h2>
+          <button type="button" class="icon-btn" data-close aria-label="Close"><i data-icon="close"></i></button>
+        </div>
+        <div class="photo-row">
+          <label class="photo">
+            <img id="photo-preview" alt="" hidden />
+            <span id="photo-hint" class="photo__hint"><i data-icon="camera" data-size="28"></i>फोटो<small>Photo</small></span>
+            <input id="photo" type="file" accept="image/*" />
+          </label>
+          <div class="photo-row__text">
+            <p>सामान की साफ़ फोटो लें। बिल बनाते समय दिखेगी।<small>Shown while billing.</small></p>
+            <button id="photo-remove" type="button" class="link danger" hidden>फोटो हटाएं · Remove photo</button>
+          </div>
+        </div>
+        <div class="item-fields">
+          <label class="field">
+            <span>आइटम नंबर <small>Code</small></span>
+            <input name="code" class="upper" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>दर ₹ <small>Price of one</small></span>
+            <input name="price" type="number" min="0" step="any" inputmode="decimal" />
+          </label>
+          <label class="field field--wide">
+            <span>नाम <small>Item name</small></span>
+            <input name="name" maxlength="80" autocomplete="off" />
+          </label>
+          <div class="field field--wide">
+            <span id="qty-label">स्टॉक में कितने हैं <small>Quantity in stock</small></span>
+            <div class="stepper">
+              <button type="button" class="step" data-step="-1" aria-label="One less" tabindex="-1"><i data-icon="minus"></i></button>
+              <input name="qty" type="number" step="any" inputmode="decimal" aria-labelledby="qty-label" />
+              <button type="button" class="step" data-step="1" aria-label="One more" tabindex="-1"><i data-icon="plus"></i></button>
+            </div>
+          </div>
+        </div>
+        <p id="item-error" class="alert" role="alert" hidden></p>
+        <div class="sheet__actions">
+          <button id="item-delete" type="button" class="btn btn--danger-ghost" hidden><i data-icon="trash"></i>हटाएं · Delete</button>
+          <button id="item-save" class="btn btn--primary">सेव करें · Save</button>
+        </div>
+      </form>
     </dialog>
 
-    <div id="toast" role="status"></div>
+    <!-- The finished bill -->
+    <dialog id="done" class="sheet sheet--done" aria-labelledby="done-title">
+      <div class="sheet__body">
+        <div class="sheet__grip" aria-hidden="true"></div>
+        <div class="done__head">
+          <svg class="tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" /><path d="M15 27.5l7 7 15-15" /></svg>
+          <div class="done__text">
+            <h2 id="done-title"></h2>
+            <p id="done-sub"></p>
+          </div>
+          <button type="button" class="icon-btn" data-close aria-label="Close"><i data-icon="close"></i></button>
+        </div>
+        <div class="done__amount"><small>कुल रकम · Total</small><strong id="done-total" class="num"></strong></div>
+        <div class="preview">
+          <div id="done-preview"></div>
+          <span id="done-pages" class="preview__pages" hidden></span>
+        </div>
+        <p id="done-phone" class="done__phone"></p>
+        <button id="send-wa" type="button" class="btn btn--wa btn--block" autofocus><i data-icon="chat"></i>WhatsApp पर भेजें · Send</button>
+        <div class="done__row">
+          <button id="share-pdf" type="button" class="btn btn--ghost btn--tile"><i data-icon="share"></i>शेयर<small>Share PDF</small></button>
+          <button id="save-pdf" type="button" class="btn btn--ghost btn--tile"><i data-icon="download"></i>डाउनलोड<small>Download</small></button>
+          <button id="print-pdf" type="button" class="btn btn--ghost btn--tile"><i data-icon="print"></i>प्रिंट<small>Print</small></button>
+        </div>
+        <button id="new-bill" type="button" class="btn btn--navy btn--block"><i data-icon="plus"></i>नया बिल · New bill</button>
+      </div>
+    </dialog>
 
-    <script src="vendor/jspdf.umd.min.js"></script>
+    <!-- Yes / no questions -->
+    <dialog id="ask" class="sheet sheet--ask" aria-labelledby="ask-text">
+      <form id="ask-form" class="sheet__body" novalidate>
+        <p id="ask-text" class="ask__text"></p>
+        <input id="ask-input" hidden />
+        <div class="sheet__actions">
+          <button id="ask-cancel" type="button" class="btn btn--ghost" data-close></button>
+          <button id="ask-ok" class="btn btn--primary"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+    <div id="print-area" aria-hidden="true"></div>
+
+    <script src="vendor/jspdf.umd.min.js" defer></script>
     <script type="module" src="js/app.js"></script>
   </body>
 </html>

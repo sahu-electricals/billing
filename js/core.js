@@ -28,10 +28,19 @@ export function showDate(iso) {
   return iso.split("-").reverse().join("/");
 }
 
-export function today() {
-  const d = new Date();
+function isoDay(d) {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function today() {
+  return isoDay(new Date());
+}
+
+/** "2026-12-10", -1 → "2026-12-09" (calendar days, local time). */
+export function addDays(iso, days) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return isoDay(new Date(y, m - 1, d + days));
 }
 
 /** Any way of typing an Indian mobile number → 10 digits, or "" if it isn't one. */
