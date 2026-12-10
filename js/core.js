@@ -1,6 +1,14 @@
 // Calculations and the bill link. No screen or database code here.
 
-export const ROWS_PER_PAGE = 15;
+// The bill table grows with the sale: a small bill gets tall rows and big
+// writing, a long one gets more rows. Past MAX_ROWS it continues on a new page.
+export const MIN_ROWS = 8;
+export const MAX_ROWS = 30;
+
+/** How many rows the table has on each page. */
+export function rowsFor(itemCount) {
+  return Math.min(MAX_ROWS, Math.max(MIN_ROWS, itemCount));
+}
 
 /** Money is added in paise so that 0.1 + 0.2 never shows as 0.30000000000000004. */
 export function lineAmount(line) {
@@ -36,8 +44,8 @@ export function cleanPhone(text) {
 
 export function pages(lines) {
   const out = [];
-  for (let i = 0; i < lines.length; i += ROWS_PER_PAGE) {
-    out.push(lines.slice(i, i + ROWS_PER_PAGE));
+  for (let i = 0; i < lines.length; i += MAX_ROWS) {
+    out.push(lines.slice(i, i + MAX_ROWS));
   }
   return out.length ? out : [[]];
 }

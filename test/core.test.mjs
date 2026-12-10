@@ -6,6 +6,7 @@ import {
   lineAmount,
   packBill,
   pages,
+  rowsFor,
   unpackBill,
   whatsappLink,
 } from "../js/core.js";
@@ -31,10 +32,14 @@ test("phone numbers", () => {
   assert.equal(cleanPhone("623181912"), "");
 });
 
-test("15 items per page", () => {
+test("the table has at least 8 rows and at most 30", () => {
+  assert.deepEqual([1, 8, 12, 30, 45].map(rowsFor), [8, 8, 12, 30, 30]);
+});
+
+test("more than 30 items continue on another page", () => {
   assert.deepEqual(
-    pages(Array(31).fill(0)).map((p) => p.length),
-    [15, 15, 1],
+    pages(Array(65).fill(0)).map((p) => p.length),
+    [30, 30, 5],
   );
 });
 

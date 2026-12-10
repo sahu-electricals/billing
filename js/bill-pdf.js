@@ -1,14 +1,16 @@
 // Draws a bill on top of the shop's own printed form and turns it into a PDF.
 // Positions are pixels on assets/bill-form.jpg (2481 × 3508, an A4 page).
-import { billTotal, lineAmount, money, pages, ROWS_PER_PAGE, showDate } from "./core.js";
+import { billTotal, lineAmount, MAX_ROWS, money, pages, rowsFor, showDate } from "./core.js";
 
 const WIDTH = 2481;
 const HEIGHT = 3508;
-const FIRST_ROW_TOP = 840;
-const ROW_HEIGHT = 115;
+const BODY_TOP = 840;
+const BODY_BOTTOM = 2565;
 const TOTAL_ROW_MIDDLE = 2618;
+const EDGES = [137, 285, 1516, 1776, 2016, 2309]; // the table's upright lines
 const COL = { desc: [285, 1516], qty: [1516, 1776], rate: [1776, 2016], amount: [2016, 2309] };
-const INK = "#111827";
+const INK = "#000000";
+const RULE = "#17365d";
 const FONT = '"Noto Sans Devanagari", "Nirmala UI", Arial, sans-serif';
 
 function loadImage(src) {
@@ -33,7 +35,31 @@ function write(ctx, text, x, y, maxWidth, { size = 46, align = "left", bold = fa
   ctx.fillText(text, x, y, maxWidth);
 }
 
-/** One canvas per page; 15 items fit on a page. */
+/** Replaces the form's 15 printed rows with exactly as many as this bill needs. */
+function drawRows(ctx, count, firstNumber) {
+  const height = (BODY_BOTTOM - BODY_TOP) / count;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(EDGES[0] - 3, BODY_TOP + 3, EDGES.at(-1) - EDGES[0] + 6, BODY_BOTTOM - BODY_TOP - 6);
+  ctx.fillStyle = RULE;
+  for (const x of EDGES) ctx.fillRect(x - 2, BODY_TOP, 4, BODY_BOTTOM - BODY_TOP);
+  for (let i = 1; i < count; i++) {
+    ctx.fillRect(EDGES[0], Math.round(BODY_TOP + height * i) - 2, EDGES.at(-1) - EDGES[0], 3);
+  }
+  ctx.fillStyle = INK;
+  ctx.textBaseline = "middle";
+  const size = Math.min(52, Math.round(height * 0.55));
+  for (let i = 0; i < count; i++) {
+    const y = BODY_TOP + height * (i + 0.5);
+    write(ctx, String(firstNumber + i), (EDGES[0] + EDGES[1]) / 2, y, 120, {
+      size,
+      align: "center",
+      bold: true,
+    });
+  }
+  return height;
+}
+
+/** One canvas per page. */
 export async function drawBill(bill) {
   const [form, logo] = await loadArtwork();
   const all = pages(bill.lines);
@@ -48,30 +74,27 @@ export async function drawBill(bill) {
 
     ctx.fillStyle = INK;
     ctx.textBaseline = "alphabetic";
-    write(ctx, String(bill.no), 330, 576, 460, { size: 56, bold: true });
-    write(ctx, showDate(bill.date), 1690, 576, 590, { size: 52 });
-    write(ctx, bill.customer, 340, 668, 1940, { size: 54, bold: true });
+    write(ctx, String(bill.no), 330, 576, 460, { size: 70, bold: true });
+    write(ctx, showDate(bill.date), 1690, 576, 590, { size: 66, bold: true });
+    write(ctx, bill.customer, 340, 668, 1940, { size: 72, bold: true });
 
-    ctx.textBaseline = "middle";
+    // One page: as many rows as items (at least 8). Several pages: full pages.
+    const count = all.length > 1 ? MAX_ROWS : rowsFor(lines.length);
+    const height = drawRows(ctx, count, page * MAX_ROWS + 1);
+    const size = Math.min(78, Math.round(height * 0.64));
     lines.forEach((line, i) => {
-      const y = FIRST_ROW_TOP + ROW_HEIGHT * i + ROW_HEIGHT / 2;
-      // The form numbers its rows 1–15; on later pages, paint over them with 16, 17 …
-      if (page > 0) {
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(150, y - 40, 125, 80);
-        ctx.fillStyle = INK;
-        write(ctx, String(page * ROWS_PER_PAGE + i + 1), 212, y, 110, { size: 42, align: "center" });
-      }
-      write(ctx, line.name, COL.desc[0] + 30, y, COL.desc[1] - COL.desc[0] - 60);
-      write(ctx, money(line.qty), (COL.qty[0] + COL.qty[1]) / 2, y, 220, { align: "center" });
-      write(ctx, money(line.rate), COL.rate[1] - 24, y, 200, { align: "right" });
-      write(ctx, money(lineAmount(line)), COL.amount[1] - 24, y, 250, { align: "right" });
+      const y = BODY_TOP + height * (i + 0.5);
+      const bold = { size, bold: true };
+      write(ctx, line.name, COL.desc[0] + 30, y, COL.desc[1] - COL.desc[0] - 60, bold);
+      write(ctx, money(line.qty), (COL.qty[0] + COL.qty[1]) / 2, y, 225, { ...bold, align: "center" });
+      write(ctx, money(line.rate), COL.rate[1] - 20, y, 205, { ...bold, align: "right" });
+      write(ctx, money(lineAmount(line)), COL.amount[1] - 20, y, 258, { ...bold, align: "right" });
     });
 
     const last = page === all.length - 1;
     const total = last ? `₹${money(billTotal(bill.lines))}` : "आगे जारी…";
-    write(ctx, total, COL.amount[1] - 24, TOTAL_ROW_MIDDLE, 260, {
-      size: 54,
+    write(ctx, total, COL.amount[1] - 20, TOTAL_ROW_MIDDLE, 262, {
+      size: 72,
       bold: true,
       align: "right",
     });
@@ -84,7 +107,7 @@ export async function billPdf(bill) {
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   (await drawBill(bill)).forEach((canvas, i) => {
     if (i) pdf.addPage();
-    pdf.addImage(canvas.toDataURL("image/jpeg", 0.85), "JPEG", 0, 0, 210, 297);
+    pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, 297);
   });
   return pdf.output("blob");
 }
