@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="hi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>आपका बिल · मे. साहू मोटर रिवाइंडिंग</title>
+    <link rel="icon" href="assets/icon.png" />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <main class="page" style="max-width: 640px">
+      <button id="get" class="btn btn--red" hidden>⬇ बिल डाउनलोड करें · Download PDF</button>
+      <div id="bill"><p>बिल खुल रहा है… · Opening your bill…</p></div>
+    </main>
+    <script src="vendor/jspdf.umd.min.js"></script>
+    <script type="module">
+      // The page a customer opens from WhatsApp. The bill is inside the link itself.
+      import { unpackBill } from "./js/core.js";
+      import { billPdf, download, drawBill, pdfName } from "./js/bill-pdf.js";
+
+      const box = document.getElementById("bill");
+      const button = document.getElementById("get");
+
+      async function show() {
+        try {
+          const bill = await unpackBill(location.hash.slice(1));
+          const canvases = await drawBill(bill);
+          for (const c of canvases) c.style.cssText = "width:100%;display:block;margin-bottom:12px";
+          box.replaceChildren(...canvases);
+          button.hidden = false;
+          button.onclick = async () => download(await billPdf(bill), pdfName(bill));
+        } catch (e) {
+          console.error(e);
+          button.hidden = true;
+          box.textContent = "यह लिंक अधूरा है, दुकान से दोबारा भेजने को कहें। · This link is incomplete.";
+        }
+      }
+      window.addEventListener("hashchange", show);
+      show();
+    </script>
+  </body>
+</html>

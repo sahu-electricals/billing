@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="hi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#12305c" />
+    <title>साहू बिलिंग · Sahu Billing</title>
+    <link rel="icon" href="assets/icon.png" />
+    <link rel="apple-touch-icon" href="assets/icon.png" />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <section id="login" class="login" hidden>
+      <form id="login-form" class="card">
+        <img src="assets/logo.png" alt="Sahu Motor Rewinding Workshop and Electricals" />
+        <label>आईडी <small>Login ID</small><input name="id" autocomplete="username" autocapitalize="off" required /></label>
+        <label>पासवर्ड <small>Password</small><input name="password" type="password" autocomplete="current-password" required /></label>
+        <p id="login-error" class="error" role="alert"></p>
+        <button class="btn btn--red">अंदर जाएं · Log in</button>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <header class="top">
+        <img src="assets/logo.png" alt="Sahu" />
+        <nav>
+          <a href="#bill">🧾 <span>बिल<small>Billing</small></span></a>
+          <a href="#stock">📦 <span>स्टॉक<small>Stock</small></span></a>
+          <a href="#log">📒 <span>बिक्री<small>Sales log</small></span></a>
+        </nav>
+        <button id="logout" class="link">Log out</button>
+      </header>
+
+      <!-- Billing -->
+      <main id="page-bill" class="page">
+        <div class="card two">
+          <label>ग्राहक का नाम <small>Customer name</small><input id="customer" autocomplete="off" maxlength="60" /></label>
+          <label>WhatsApp नंबर <small>Customer's mobile</small><input id="phone" inputmode="tel" maxlength="16" autocomplete="off" /></label>
+        </div>
+        <div class="card">
+          <h2>सामान <small>Items: type the item number</small></h2>
+          <div id="lines"></div>
+          <button id="add-line" type="button" class="btn btn--light">+ और सामान · Add item</button>
+        </div>
+        <p id="bill-error" class="error" role="alert"></p>
+        <div class="total-bar">
+          <div><small>कुल · Total</small><strong id="total">₹0</strong></div>
+          <button id="make-bill" class="btn btn--red">बिल बनाएं · Make bill</button>
+        </div>
+      </main>
+
+      <!-- Stock -->
+      <main id="page-stock" class="page">
+        <form id="item-form" class="card">
+          <h2 id="item-title">नया सामान जोड़ें · Add item</h2>
+          <div class="item-form">
+            <label class="photo">
+              <img id="photo-preview" alt="" hidden />
+              <span id="photo-hint">📷<br />फोटो<br /><small>Photo</small></span>
+              <input id="photo" type="file" accept="image/*" />
+            </label>
+            <div class="fields">
+              <label>आइटम नंबर <small>Item code</small><input name="code" required maxlength="20" autocomplete="off" /></label>
+              <label>नाम <small>Item name</small><input name="name" required maxlength="80" autocomplete="off" /></label>
+              <label>दर ₹ <small>Price of one</small><input name="price" type="number" min="0" step="0.01" required /></label>
+              <label>स्टॉक में <small>Quantity available</small><input name="qty" type="number" step="0.01" required /></label>
+            </div>
+          </div>
+          <p id="item-error" class="error" role="alert"></p>
+          <div class="row">
+            <button class="btn btn--red">सेव करें · Save item</button>
+            <button type="reset" class="btn btn--light">साफ़ करें · Clear</button>
+          </div>
+        </form>
+        <input id="stock-search" class="search" type="search" placeholder="खोजें: नंबर या नाम · Search" />
+        <ul id="stock-list" class="grid"></ul>
+        <div class="card backup">
+          <p>सारा डेटा इसी फोन/कंप्यूटर में सेव है। हफ्ते में एक बार बैकअप लें।<br /><small>All data is saved on this device only. Take a backup every week.</small></p>
+          <div class="row">
+            <button id="backup" type="button" class="btn btn--light">⬇ बैकअप लें · Backup</button>
+            <label class="btn btn--light">⬆ वापस लाएं · Restore<input id="restore" type="file" accept=".json" hidden /></label>
+          </div>
+        </div>
+      </main>
+
+      <!-- Sales log -->
+      <main id="page-log" class="page">
+        <input id="log-search" class="search" type="search" placeholder="खोजें: ग्राहक, मोबाइल, सामान या बिल नंबर · Search" />
+        <p id="log-summary" class="summary"></p>
+        <ul id="log-list" class="log"></ul>
+      </main>
+    </div>
+
+    <dialog id="done">
+      <h2 id="done-title"></h2>
+      <img id="done-preview" alt="Bill preview" />
+      <button id="send-wa" class="btn btn--green">WhatsApp पर भेजें · Send on WhatsApp</button>
+      <button id="share-pdf" class="btn btn--light">PDF फाइल शेयर करें · Share PDF file</button>
+      <button id="save-pdf" class="btn btn--light">PDF डाउनलोड · Download PDF</button>
+      <button id="close-done" class="link">बंद करें · Close</button>
+    </dialog>
+
+    <div id="toast" role="status"></div>
+
+    <script src="vendor/jspdf.umd.min.js"></script>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

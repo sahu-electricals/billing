@@ -1,0 +1,49 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  billTotal,
+  cleanPhone,
+  lineAmount,
+  packBill,
+  pages,
+  unpackBill,
+  whatsappLink,
+} from "../js/core.js";
+
+const bill = {
+  no: 7,
+  date: "2026-12-10",
+  customer: "रमेश वर्मा",
+  lines: [
+    { name: "सबमर्सिबल पंप 1HP", qty: 1, rate: 7850 },
+    { name: "Copper wire (metre)", qty: 2.5, rate: 40.1 },
+  ],
+};
+
+test("totals are exact", () => {
+  assert.equal(lineAmount({ qty: 3, rate: 0.1 }), 0.3);
+  assert.equal(billTotal(bill.lines), 7950.25);
+});
+
+test("phone numbers", () => {
+  assert.equal(cleanPhone("+91 93026 55580"), "9302655580");
+  assert.equal(cleanPhone("09977137738"), "9977137738");
+  assert.equal(cleanPhone("623181912"), "");
+});
+
+test("15 items per page", () => {
+  assert.deepEqual(
+    pages(Array(31).fill(0)).map((p) => p.length),
+    [15, 15, 1],
+  );
+});
+
+test("a bill survives the trip through the customer's link", async () => {
+  assert.deepEqual(await unpackBill(await packBill(bill)), bill);
+});
+
+test("WhatsApp link goes to the customer's number", () => {
+  const url = whatsappLink("9302655580", bill, "https://example.com/view.html#abc");
+  assert.ok(url.startsWith("https://wa.me/919302655580?text="));
+  assert.match(decodeURIComponent(url), /₹7,950.25/);
+});
