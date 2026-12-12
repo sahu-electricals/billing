@@ -19,6 +19,35 @@ export function billTotal(lines) {
   return lines.reduce((sum, l) => sum + Math.round(lineAmount(l) * 100), 0) / 100;
 }
 
+/** What the customer pays: items minus discount. */
+export function billAmount(bill) {
+  return Math.round((billTotal(bill.lines) - (Number(bill.discount) || 0)) * 100) / 100;
+}
+
+const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven",
+  "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+const upTo99 = (n) => (n < 20 ? ONES[n] : `${TENS[Math.floor(n / 10)]}${n % 10 ? ` ${ONES[n % 10]}` : ""}`);
+const upTo999 = (n) =>
+  [n >= 100 ? `${ONES[Math.floor(n / 100)]} Hundred` : "", n % 100 ? upTo99(n % 100) : ""].filter(Boolean).join(" ");
+
+/** 125050.5 → "Rupees One Lakh Twenty Five Thousand Fifty and Fifty Paise Only" (Indian grouping). */
+export function inWords(amount) {
+  const paiseTotal = Math.round(Math.abs(amount) * 100);
+  let n = Math.floor(paiseTotal / 100);
+  const paise = paiseTotal % 100;
+  const parts = [];
+  for (const [size, name] of [[1e7, "Crore"], [1e5, "Lakh"], [1e3, "Thousand"]]) {
+    if (n >= size) {
+      parts.push(`${upTo999(Math.floor(n / size))} ${name}`);
+      n %= size;
+    }
+  }
+  if (n) parts.push(upTo999(n));
+  const rupees = parts.join(" ") || "Zero";
+  return `Rupees ${rupees}${paise ? ` and ${upTo99(paise)} Paise` : ""} Only`;
+}
+
 export function money(n) {
   return Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
@@ -71,8 +100,13 @@ export async function packBill(bill) {
   const small = {
     n: bill.no,
     d: bill.date,
+    t: bill.createdAt,
     c: bill.customer,
-    l: bill.lines.map((x) => [x.name, x.qty, x.rate]),
+    l: bill.lines.map((x) => [x.code || "", x.name, x.qty, x.unit || "", x.rate]),
+    x: bill.discount || 0,
+    m: bill.payment || "",
+    b: bill.by || "",
+    z: bill.cancelled ? 1 : 0,
   };
   const bytes = await pipe(
     new TextEncoder().encode(JSON.stringify(small)),
@@ -91,11 +125,19 @@ export async function unpackBill(code) {
     new DecompressionStream("deflate-raw"),
   );
   const s = JSON.parse(new TextDecoder().decode(bytes));
+  // Links sent by the first version carry [name, qty, rate] only.
+  const line = (l) =>
+    l.length === 3 ? { code: "", name: l[0], qty: l[1], unit: "", rate: l[2] } : { code: l[0], name: l[1], qty: l[2], unit: l[3], rate: l[4] };
   return {
     no: s.n,
     date: s.d,
+    createdAt: s.t,
     customer: s.c,
-    lines: s.l.map(([name, qty, rate]) => ({ name, qty, rate })),
+    lines: s.l.map(line),
+    discount: s.x || 0,
+    payment: s.m || "",
+    by: s.b || "",
+    cancelled: s.z ? {} : undefined,
   };
 }
 
@@ -104,7 +146,7 @@ export function whatsappLink(phone, bill, billUrl) {
     `नमस्ते ${bill.customer} जी,`,
     `मे. साहू मोटर रिवाइंडिंग वर्कशॉप एंड इलेक्ट्रिकल्स`,
     `बिल क्र. ${bill.no}, दिनांक ${showDate(bill.date)}`,
-    `कुल रकम: ₹${money(billTotal(bill.lines))}`,
+    `कुल रकम: ₹${money(billAmount(bill))}`,
     ``,
     `आपका बिल यहाँ देखें और डाउनलोड करें:`,
     billUrl,

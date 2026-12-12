@@ -44,6 +44,9 @@
           <a href="#stock"><i data-icon="box"></i><span>स्टॉक<small>Stock</small></span></a>
           <a href="#log"><i data-icon="list"></i><span>बिक्री<small>Sales</small></span></a>
         </nav>
+        <button id="sync" class="sync" type="button" data-state="busy" title="ऑनलाइन डेटा · Shared data">
+          <span class="sync__dot" aria-hidden="true"></span><span id="sync-text">जुड़ रहा…</span><b id="who"></b>
+        </button>
         <button id="logout" class="icon-btn" type="button" aria-label="Log out" title="Log out">
           <i data-icon="logout"></i>
         </button>
@@ -87,6 +90,21 @@
                 <i data-icon="plus"></i> और सामान · Add item
               </button>
             </section>
+
+            <section class="card">
+              <h2 class="card__title">भुगतान <small>Payment</small></h2>
+              <div class="pay">
+                <div class="segmented" role="radiogroup" aria-label="Payment">
+                  <label><input type="radio" name="payment" value="cash" checked /><span>नकद<small>Cash</small></span></label>
+                  <label><input type="radio" name="payment" value="upi" /><span>UPI<small>Online</small></span></label>
+                  <label><input type="radio" name="payment" value="credit" /><span>उधार<small>Credit</small></span></label>
+                </div>
+                <label class="field">
+                  <span>छूट ₹ <small>Discount (optional)</small></span>
+                  <input id="discount" type="number" min="0" step="any" inputmode="decimal" placeholder="0" enterkeyhint="done" />
+                </label>
+              </div>
+            </section>
           </div>
 
           <aside class="summary" aria-label="Bill total">
@@ -117,12 +135,12 @@
         <ul id="stock-list" class="grid"></ul>
         <section id="backup-card" class="card backup">
           <div>
-            <h2 class="card__title">बैकअप <small>Backup</small></h2>
+            <h2 class="card__title">ऑनलाइन डेटा <small>Shared data</small></h2>
             <p class="backup__text">
-              सारा डेटा इसी फोन/कंप्यूटर में सेव है। हफ्ते में एक बार बैकअप लें।
-              <small>All data is saved on this device only.</small>
+              स्टॉक और बिल GitHub पर सेव होते हैं, हर लॉगिन को एक जैसे दिखते हैं। कभी-कभी बैकअप फाइल भी ले लें।
+              <small>Stock and bills are saved online on GitHub, the same for every login.</small>
             </p>
-            <p id="backup-note" class="backup__note"></p>
+            <button id="change-token" type="button" class="link">इस डिवाइस का कनेक्शन बदलें · Change this device's token</button>
           </div>
           <div class="row">
             <button id="backup" type="button" class="btn btn--ghost"><i data-icon="download"></i>बैकअप लें · Backup</button>
@@ -138,7 +156,12 @@
         <div class="tiles">
           <div class="tile tile--main"><small>आज की बिक्री · Today</small><strong id="t-today" class="num">₹0</strong></div>
           <div class="tile"><small>आज के बिल · Bills today</small><strong id="t-count" class="num">0</strong></div>
-          <div class="tile"><small>इस महीने · This month</small><strong id="t-month" class="num">₹0</strong></div>
+          <div class="tile"><small id="t-month-label">इस महीने · This month</small><strong id="t-month" class="num">₹0</strong></div>
+        </div>
+        <div class="month-nav">
+          <button id="month-prev" type="button" class="icon-btn flip-left" aria-label="Previous month"><i data-icon="chevron"></i></button>
+          <strong id="month-name"></strong>
+          <button id="month-next" type="button" class="icon-btn flip-right" aria-label="Next month"><i data-icon="chevron"></i></button>
         </div>
         <label class="search">
           <i data-icon="search"></i>
@@ -169,7 +192,7 @@
         </div>
         <div class="item-fields">
           <label class="field">
-            <span>आइटम नंबर <small>Code</small></span>
+            <span>मटेरियल कोड <small>Material code</small></span>
             <input name="code" class="upper" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" />
           </label>
           <label class="field">
@@ -180,8 +203,13 @@
             <span>नाम <small>Item name</small></span>
             <input name="name" maxlength="80" autocomplete="off" />
           </label>
-          <div class="field field--wide">
-            <span id="qty-label">स्टॉक में कितने हैं <small>Quantity in stock</small></span>
+          <label class="field">
+            <span>इकाई <small>Unit</small></span>
+            <input name="unit" list="unit-list" maxlength="12" autocomplete="off" />
+            <datalist id="unit-list"></datalist>
+          </label>
+          <div class="field">
+            <span id="qty-label">स्टॉक <small>In stock</small></span>
             <div class="stepper">
               <button type="button" class="step" data-step="-1" aria-label="One less" tabindex="-1"><i data-icon="minus"></i></button>
               <input name="qty" type="number" step="any" inputmode="decimal" aria-labelledby="qty-label" />
@@ -223,6 +251,29 @@
         </div>
         <button id="new-bill" type="button" class="btn btn--navy btn--block"><i data-icon="plus"></i>नया बिल · New bill</button>
       </div>
+    </dialog>
+
+    <!-- Connecting this device to the shared data (once per device) -->
+    <dialog id="connect" class="sheet" aria-labelledby="connect-title">
+      <form id="connect-form" class="sheet__body" novalidate>
+        <div class="sheet__grip" aria-hidden="true"></div>
+        <div class="sheet__head">
+          <h2 id="connect-title">ऑनलाइन जोड़ें · Connect</h2>
+          <button type="button" class="icon-btn" data-close aria-label="Close"><i data-icon="close"></i></button>
+        </div>
+        <p class="connect__text">
+          स्टॉक और बिल सबके लिए एक जगह (GitHub) पर रहते हैं। इस फोन/कंप्यूटर को जोड़ने के लिए दुकान मालिक से मिला टोकन यहाँ डालें। यह सिर्फ एक बार करना है।
+          <small>Paste the GitHub token from the shop owner. Needed once per device; it stays on this device only.</small>
+        </p>
+        <label class="field">
+          <span>टोकन <small>Token</small></span>
+          <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" />
+        </label>
+        <p id="connect-error" class="alert" role="alert" hidden></p>
+        <div class="sheet__actions">
+          <button id="connect-save" class="btn btn--primary">जोड़ें · Connect</button>
+        </div>
+      </form>
     </dialog>
 
     <!-- Yes / no questions -->

@@ -1,24 +1,26 @@
-// The Stock page: a photo grid of items, an add/edit sheet, backup and restore.
+// The Stock page: a photo grid of items, an add/edit sheet, backup.
+// Every save is a commit to the shared data, so all logins see it.
 import * as db from "./db.js";
 import { download } from "./bill-pdf.js";
-import { LOW_STOCK } from "./config.js";
+import { LOW_STOCK, UNITS } from "./config.js";
 import { money, today } from "./core.js";
+import { explain } from "./session.js";
 import { items, loadItems } from "./store.js";
 import { $, ask, busy, closeSheet, el, enter, icon, openSheet, toast } from "./ui.js";
 
-const BACKUP_KEY = "sahu.lastBackup";
 const form = $("item-form");
 const field = (name) => form.elements.namedItem(name);
 let filter = "all";
-let editing = null;
-let photo = "";
+let original = null; // the item as it was when the sheet opened
+let photo = { keep: null, data: "" }; // keep: existing {sha}; data: a newly taken photo
 
 const stockState = (item) => (item.qty <= 0 ? "out" : item.qty <= LOW_STOCK ? "low" : "ok");
 
 function card(item) {
   const state = stockState(item);
-  const img = el("img", { src: item.photo || "assets/icon.png", alt: "", loading: "lazy", decoding: "async" });
-  if (!item.photo) img.className = "is-empty";
+  const url = db.photoUrl(item);
+  const img = el("img", { src: url || "assets/icon.png", alt: "", loading: "lazy", decoding: "async" });
+  if (!url) img.className = "is-empty";
   const button = el(
     "button",
     { type: "button", className: "item-card", ariaLabel: `${item.name}, बदलें · Edit` },
@@ -27,16 +29,12 @@ function card(item) {
       { className: "item-card__media" },
       img,
       el("span", { className: "chip-code" }, `#${item.code}`),
-      el(
-        "span",
-        { className: `stock-badge is-${state}` },
-        state === "out" ? "खत्म · Out" : `स्टॉक ${money(item.qty)}`,
-      ),
+      el("span", { className: `stock-badge is-${state}` }, state === "out" ? "खत्म · Out" : `${money(item.qty)} ${item.unit || ""}`),
     ),
     el("span", { className: "item-card__name" }, item.name),
-    el("strong", { className: "item-card__price num" }, `₹${money(item.price)}`),
+    el("strong", { className: "item-card__price num" }, `₹${money(item.price)}`, el("small", {}, ` / ${item.unit || "नग"}`)),
   );
-  button.addEventListener("click", () => openItem(item));
+  button.addEventListener("click", () => openItem(items.get(item.code)));
   const li = el("li", {}, button);
   li.dataset.code = item.code;
   return li;
@@ -76,28 +74,28 @@ export function renderStock(flash) {
       enter(node, "is-flash");
     }
   }
-  backupNote();
 }
 
 // ---------- Add / edit sheet ----------
 
-function setPhoto(data) {
-  photo = data;
+function showPhoto(url) {
   const img = $("photo-preview");
-  if (data) img.src = data;
+  if (url) img.src = url;
   else img.removeAttribute("src");
-  img.hidden = !data;
-  $("photo-hint").hidden = Boolean(data);
-  $("photo-remove").hidden = !data;
+  img.hidden = !url;
+  $("photo-hint").hidden = Boolean(url);
+  $("photo-remove").hidden = !url;
 }
 
 function openItem(item) {
-  editing = item?.code ?? null;
+  original = item ? structuredClone(item) : null;
   field("code").value = item?.code ?? "";
   field("name").value = item?.name ?? "";
   field("price").value = item?.price ?? "";
   field("qty").value = item?.qty ?? "";
-  setPhoto(item?.photo ?? "");
+  field("unit").value = item?.unit ?? UNITS[0];
+  photo = { keep: item?.photo ?? null, data: "" };
+  showPhoto(db.photoUrl(item));
   $("item-title").textContent = item ? "सामान बदलें · Edit item" : "नया सामान · New item";
   $("item-delete").hidden = !item;
   $("item-error").hidden = true;
@@ -134,82 +132,86 @@ async function saveItem(e) {
     name: field("name").value.trim(),
     price: Number(field("price").value),
     qty: Number(field("qty").value),
-    photo,
+    unit: field("unit").value.trim() || UNITS[0],
+    photo: photo.data ? undefined : photo.keep,
   };
-  if (!item.code) return itemError("आइटम नंबर लिखें · Enter the item code", "code");
+  if (!item.code) return itemError("मटेरियल कोड लिखें · Enter the material code", "code");
   if (!item.name) return itemError("सामान का नाम लिखें · Enter the item name", "name");
   if (field("price").value === "" || !(item.price >= 0)) return itemError("दर लिखें · Enter the price", "price");
   if (field("qty").value === "" || Number.isNaN(item.qty)) {
     return itemError("स्टॉक में कितने हैं, लिखें · Enter the quantity", "qty");
   }
-  if (item.code !== editing && items.has(item.code)) {
+  if (item.code !== original?.code && items.has(item.code)) {
     return itemError(`नंबर ${item.code} पहले से "${items.get(item.code).name}" का है · Code already used`, "code");
   }
   const button = $("item-save");
   busy(button, true);
   try {
-    await db.saveItem(item);
-    if (editing && editing !== item.code) await db.deleteItem(editing);
+    await db.saveItem(item, { original, newPhoto: photo.data || null });
   } catch (err) {
-    console.error(err);
-    return itemError("सेव नहीं हुआ, फिर कोशिश करें · Could not save");
+    return itemError(explain(err));
   } finally {
     busy(button, false);
   }
   await closeSheet($("item-sheet"));
   await loadItems();
   renderStock(item.code);
-  toast(`सेव हो गया · Saved: ${item.name}`);
+  toast(`सेव हो गया, सबको दिखेगा · Saved for everyone: ${item.name}`);
 }
 
 async function deleteItem() {
-  const item = items.get(editing);
-  if (!item) return;
-  if (!(await ask(`"${item.name}" को हटाएं? · Delete this item?`, { ok: "हटाएं · Delete", danger: true }))) return;
-  await db.deleteItem(item.code);
+  if (!original) return;
+  if (!(await ask(`"${original.name}" को हटाएं? · Delete this item?`, { ok: "हटाएं · Delete", danger: true }))) return;
+  try {
+    await db.deleteItem(original);
+  } catch (err) {
+    return itemError(explain(err));
+  }
   await closeSheet($("item-sheet"));
   await loadItems();
   renderStock();
-  toast(`हटा दिया · Deleted: ${item.name}`);
+  toast(`हटा दिया · Deleted: ${original.name}`);
 }
 
-// ---------- Backup ----------
-
-function backupNote() {
-  const last = Number(localStorage.getItem(BACKUP_KEY)) || 0;
-  const days = last ? Math.floor((Date.now() - last) / 86_400_000) : -1;
-  $("backup-note").textContent =
-    days < 0
-      ? "अभी तक बैकअप नहीं लिया · No backup yet"
-      : days === 0
-        ? "आखिरी बैकअप: आज · Last backup: today"
-        : `आखिरी बैकअप: ${days} दिन पहले · ${days} day${days === 1 ? "" : "s"} ago`;
-  $("backup-card").classList.toggle("is-due", items.size > 0 && (days < 0 || days >= 7));
-}
+// ---------- Backup and moving old data online ----------
 
 async function restore(e) {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
-  const sure = await ask("अभी का सारा डेटा इस बैकअप से बदल जाएगा। · This replaces all current data.", {
-    ok: "हाँ, वापस लाएं · Restore",
-    danger: true,
-  });
-  if (!sure) return;
   try {
-    await db.restore(JSON.parse(await file.text()));
+    const count = await db.importData(JSON.parse(await file.text()));
     await loadItems();
     renderStock();
-    toast("डेटा वापस आ गया · Restored");
+    toast(`${count} सामान ऑनलाइन आ गए · Restored`);
   } catch (err) {
-    console.error(err);
-    toast("यह बैकअप फाइल नहीं है · This is not a backup file", "bad");
+    toast(err instanceof SyntaxError ? "यह बैकअप फाइल नहीं है · Not a backup file" : explain(err), "bad");
+  }
+}
+
+/** The first, offline version kept data on this device. Offer to put it online once. */
+export async function offerOldData() {
+  const old = await db.oldLocalData();
+  if (!old || localStorage.getItem("sahu.oldDataDone")) return;
+  const go = await ask(
+    `इस फोन/कंप्यूटर में पुराने ${old.items.length} सामान और ${old.bills.length} बिल हैं। इन्हें ऑनलाइन भेजें? · Move this device's old data online?`,
+    { ok: "हाँ, भेजें · Move online", cancel: "नहीं · No" },
+  );
+  localStorage.setItem("sahu.oldDataDone", "1");
+  if (!go) return;
+  try {
+    await db.importData(old);
+    await loadItems();
+    toast("पुराना डेटा ऑनलाइन आ गया · Old data is online now");
+  } catch (err) {
+    toast(explain(err), "bad");
   }
 }
 
 // ---------- Setup ----------
 
 export function initStock() {
+  $("unit-list").replaceChildren(...UNITS.map((u) => el("option", { value: u })));
   $("new-item").addEventListener("click", () => openItem(null));
   $("stock-search").addEventListener("input", () => renderStock());
   for (const chip of document.querySelectorAll("#stock-chips .chip")) {
@@ -230,12 +232,16 @@ export function initStock() {
     e.target.value = "";
     if (!file) return;
     try {
-      setPhoto(await shrink(file));
+      photo.data = await shrink(file);
+      showPhoto(photo.data);
     } catch {
       toast("यह फोटो नहीं खुली · Could not open this photo", "bad");
     }
   });
-  $("photo-remove").addEventListener("click", () => setPhoto(""));
+  $("photo-remove").addEventListener("click", () => {
+    photo = { keep: null, data: "" };
+    showPhoto("");
+  });
   for (const b of form.querySelectorAll("[data-step]")) {
     b.addEventListener("click", () => {
       const next = Math.round(((Number(field("qty").value) || 0) + Number(b.dataset.step)) * 100) / 100;
@@ -243,12 +249,18 @@ export function initStock() {
     });
   }
 
-  $("backup").addEventListener("click", async () => {
-    const data = JSON.stringify(await db.backup());
-    download(new Blob([data], { type: "application/json" }), `sahu-backup-${today()}.json`);
-    localStorage.setItem(BACKUP_KEY, String(Date.now()));
-    backupNote();
-    toast("बैकअप फाइल डाउनलोड हो गई · Backup downloaded");
+  $("backup").addEventListener("click", async (e) => {
+    const button = e.currentTarget;
+    busy(button, true);
+    try {
+      const data = JSON.stringify(await db.backup());
+      download(new Blob([data], { type: "application/json" }), `sahu-backup-${today()}.json`);
+      toast("बैकअप फाइल डाउनलोड हो गई · Backup downloaded");
+    } catch (err) {
+      toast(explain(err), "bad");
+    } finally {
+      busy(button, false);
+    }
   });
   $("restore").addEventListener("change", restore);
 }

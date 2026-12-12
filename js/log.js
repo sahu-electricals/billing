@@ -1,17 +1,32 @@
-// The Sales page: today's numbers, then every bill grouped by day.
+// The Sales page: one month at a time, today's numbers on top, bills by day.
+// Bills come from the shared data, so every login sees every bill.
 import * as db from "./db.js";
-import { addDays, billTotal, lineAmount, money, showDate, today } from "./core.js";
+import { addDays, billAmount, lineAmount, money, showDate, today } from "./core.js";
 import { showBill } from "./billing.js";
-import { loadItems } from "./store.js";
-import { $, animateNumber, ask, el, icon, toast } from "./ui.js";
+import { currentUser, explain } from "./session.js";
+import { loadItems, snap } from "./store.js";
+import { $, animateNumber, ask, busy, el, icon, toast } from "./ui.js";
 
 const PAGE = 60;
-let bills = [];
+let month = db.thisMonth();
 let limit = PAGE;
 
+export const shownMonth = () => month;
+
+function monthLabel(m) {
+  const [y, mm] = m.split("-").map(Number);
+  return new Date(y, mm - 1, 1).toLocaleDateString("hi-IN", { month: "long", year: "numeric" });
+}
+
+function shiftMonth(m, by) {
+  const [y, mm] = m.split("-").map(Number);
+  const d = new Date(y, mm - 1 + by, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Loads this month (and the current one, for today's totals) and draws. */
 export async function renderLog() {
-  bills = (await db.allBills()).sort((a, b) => b.no - a.no);
-  limit = PAGE;
+  await loadItems([...new Set([month, db.thisMonth()])]);
   draw();
 }
 
@@ -25,45 +40,43 @@ function dayLabel(date) {
 }
 
 const timeOf = (bill) =>
-  bill.createdAt
-    ? new Date(bill.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
-    : "";
+  bill.createdAt ? new Date(bill.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "";
 
 function billCard(bill) {
-  const total = billTotal(bill.lines);
   const [first, ...rest] = bill.lines;
   const view = el("button", { type: "button", className: "btn btn--ghost" }, icon("share"), "देखें / भेजें · View");
   view.addEventListener("click", () => showBill(bill));
   const cancel = el("button", { type: "button", className: "btn btn--danger-ghost" }, icon("trash"), "रद्द · Cancel");
   cancel.addEventListener("click", async () => {
     const sure = await ask(
-      `बिल क्र. ${bill.no} रद्द करें? सामान वापस स्टॉक में जुड़ जाएगा। · Cancel bill ${bill.no}? Its items go back to stock.`,
+      `बिल क्र. ${bill.no} रद्द करें? सामान वापस स्टॉक में जुड़ जाएगा, नंबर दोबारा नहीं आएगा। · Cancel bill ${bill.no}? Items go back to stock.`,
       { ok: "रद्द करें · Cancel bill", cancel: "रहने दें · Keep", danger: true },
     );
     if (!sure) return;
-    await db.removeBill(bill);
-    await loadItems();
-    await renderLog();
-    toast(`बिल क्र. ${bill.no} रद्द हुआ · Bill cancelled`);
+    busy(cancel, true);
+    try {
+      await db.cancelBill(bill, currentUser()?.name ?? "");
+      await renderLog();
+      toast(`बिल क्र. ${bill.no} रद्द हुआ · Bill cancelled`);
+    } catch (e) {
+      busy(cancel, false);
+      toast(explain(e), "bad");
+    }
   });
 
+  const who = [timeOf(bill), bill.phone, bill.by && `बनाया: ${bill.by}`].filter(Boolean).join(" · ");
   return el(
     "details",
-    { className: "bill-card" },
+    { className: `bill-card${bill.cancelled ? " is-cancelled" : ""}` },
     el(
       "summary",
       {},
-      el(
-        "span",
-        { className: "bill-card__who" },
-        el("b", {}, bill.customer),
-        el("small", {}, [timeOf(bill), bill.phone].filter(Boolean).join(" · ")),
-      ),
+      el("span", { className: "bill-card__who" }, el("b", {}, bill.customer), el("small", {}, who)),
       el(
         "span",
         { className: "bill-card__amt" },
-        el("strong", { className: "num" }, `₹${money(total)}`),
-        el("small", {}, `बिल ${bill.no}`),
+        el("strong", { className: "num" }, `₹${money(billAmount(bill))}`),
+        el("small", {}, bill.cancelled ? `बिल ${bill.no} · रद्द` : `बिल ${bill.no}`),
       ),
       el(
         "span",
@@ -83,29 +96,36 @@ function billCard(bill) {
             "li",
             {},
             el("span", {}, l.code ? el("b", {}, `#${l.code} `) : null, l.name),
-            el("span", { className: "num" }, `${money(l.qty)} × ₹${money(l.rate)} = ₹${money(lineAmount(l))}`),
+            el("span", { className: "num" }, `${money(l.qty)} ${l.unit || ""} × ₹${money(l.rate)} = ₹${money(lineAmount(l))}`),
           ),
         ),
+        bill.discount ? el("li", {}, el("span", {}, "छूट · Discount"), el("span", { className: "num" }, `– ₹${money(bill.discount)}`)) : null,
       ),
-      el("div", { className: "row" }, view, cancel),
+      el("div", { className: "row" }, view, bill.cancelled ? null : cancel),
     ),
   );
 }
 
 function draw() {
   const t = today();
-  const todays = bills.filter((b) => b.date === t);
-  const month = bills.filter((b) => b.date.startsWith(t.slice(0, 7)));
+  const live = (b) => !b.cancelled;
+  const sum = (bills) => bills.filter(live).reduce((s, b) => s + billAmount(b), 0);
+  const thisMonthBills = snap?.months.get(db.thisMonth()) ?? [];
+  const todays = thisMonthBills.filter((b) => b.date === t);
+  const shown = [...(snap?.months.get(month) ?? [])].sort((a, b) => b.no - a.no);
   const rupees = (v) => `₹${money(v)}`;
-  animateNumber($("t-today"), billTotal(todays.flatMap((b) => b.lines)), rupees);
-  animateNumber($("t-count"), todays.length, String);
-  animateNumber($("t-month"), billTotal(month.flatMap((b) => b.lines)), rupees);
+  animateNumber($("t-today"), sum(todays), rupees);
+  animateNumber($("t-count"), todays.filter(live).length, String);
+  animateNumber($("t-month"), sum(shown), rupees);
+  $("t-month-label").textContent = month === db.thisMonth() ? "इस महीने · This month" : monthLabel(month);
+  $("month-name").textContent = monthLabel(month);
+  $("month-next").disabled = month >= db.thisMonth();
 
   const q = $("log-search").value.trim().toLowerCase();
-  const list = bills.filter(
+  const list = shown.filter(
     (b) =>
       !q ||
-      [String(b.no), b.customer, b.phone, ...b.lines.flatMap((l) => [l.name, l.code])].some((v) =>
+      [String(b.no), b.customer, b.phone, b.by, ...b.lines.flatMap((l) => [l.name, l.code])].some((v) =>
         String(v ?? "").toLowerCase().includes(q),
       ),
   );
@@ -134,17 +154,31 @@ function draw() {
         "div",
         { className: "empty" },
         icon("list", 40),
-        el("p", {}, q ? "कुछ नहीं मिला · Nothing found" : "अभी कोई बिल नहीं बना · No bills yet"),
-        q ? null : go,
+        el("p", {}, q ? "कुछ नहीं मिला · Nothing found" : "इस महीने कोई बिल नहीं · No bills this month"),
+        q || month !== db.thisMonth() ? null : go,
       ),
     );
   }
   $("log-list").replaceChildren(...out);
 }
 
+/** Redraws with the data already loaded (used when another login saves). */
+export const redrawLog = () => draw();
+
 export function initLog() {
   $("log-search").addEventListener("input", () => {
     limit = PAGE;
     draw();
   });
+  const go = async (by) => {
+    month = shiftMonth(month, by);
+    limit = PAGE;
+    try {
+      await renderLog();
+    } catch (e) {
+      toast(explain(e), "bad");
+    }
+  };
+  $("month-prev").addEventListener("click", () => go(-1));
+  $("month-next").addEventListener("click", () => go(1));
 }

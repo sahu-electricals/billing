@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addDays,
+  billAmount,
   billTotal,
+  inWords,
   cleanPhone,
   lineAmount,
   packBill,
@@ -15,11 +17,16 @@ import {
 const bill = {
   no: 7,
   date: "2026-12-10",
+  createdAt: 1797000000000,
   customer: "रमेश वर्मा",
   lines: [
-    { name: "सबमर्सिबल पंप 1HP", qty: 1, rate: 7850 },
-    { name: "Copper wire (metre)", qty: 2.5, rate: 40.1 },
+    { code: "101", name: "सबमर्सिबल पंप 1HP", qty: 1, unit: "नग", rate: 7850 },
+    { code: "", name: "Copper wire (metre)", qty: 2.5, unit: "मीटर", rate: 40.1 },
   ],
+  discount: 50,
+  payment: "upi",
+  by: "साहू",
+  cancelled: undefined,
 };
 
 test("totals are exact", () => {
@@ -51,11 +58,30 @@ test("a bill survives the trip through the customer's link", async () => {
 test("WhatsApp link goes to the customer's number", () => {
   const url = whatsappLink("9302655580", bill, "https://example.com/view.html#abc");
   assert.ok(url.startsWith("https://wa.me/919302655580?text="));
-  assert.match(decodeURIComponent(url), /₹7,950.25/);
+  assert.match(decodeURIComponent(url), /₹7,900.25/);
 });
 
 test("calendar days, across months and years", () => {
   assert.equal(addDays("2026-12-10", -1), "2026-12-09");
   assert.equal(addDays("2026-03-01", -1), "2026-02-28");
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+});
+
+test("discount comes off the total", () => {
+  assert.equal(billAmount(bill), 7900.25);
+});
+
+test("amount in words, Indian style", () => {
+  assert.equal(inWords(0), "Rupees Zero Only");
+  assert.equal(inWords(11010), "Rupees Eleven Thousand Ten Only");
+  assert.equal(inWords(125050.5), "Rupees One Lakh Twenty Five Thousand Fifty and Fifty Paise Only");
+  assert.equal(inWords(23400999), "Rupees Two Crore Thirty Four Lakh Nine Hundred Ninety Nine Only");
+});
+
+test("links from the first version still open", async () => {
+  const bytes = new TextEncoder().encode(JSON.stringify({ n: 3, d: "2026-12-10", c: "x", l: [["Pump", 1, 100]] }));
+  const packed = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+  const code = btoa(String.fromCharCode(...packed)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  const old = await unpackBill(code);
+  assert.deepEqual(old.lines, [{ code: "", name: "Pump", qty: 1, unit: "", rate: 100 }]);
 });

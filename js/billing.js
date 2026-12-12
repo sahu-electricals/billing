@@ -3,6 +3,7 @@ import * as db from "./db.js";
 import { billPdf, download, drawBill, pdfName, preview } from "./bill-pdf.js";
 import { LOW_STOCK } from "./config.js";
 import {
+  billAmount,
   billTotal,
   cleanPhone,
   lineAmount,
@@ -12,6 +13,7 @@ import {
   today,
   whatsappLink,
 } from "./core.js";
+import { currentUser, explain } from "./session.js";
 import { items, loadItems } from "./store.js";
 import {
   $,
@@ -29,7 +31,8 @@ import {
 } from "./ui.js";
 
 const rows = [];
-const photoOf = (item) => item?.photo || "assets/icon.png";
+const photoOf = (item) => db.photoUrl(item) || "assets/icon.png";
+const hasPhoto = (item) => Boolean(db.photoUrl(item));
 const filled = (row) => Boolean(row.name.value.trim() || row.code.value.trim() || row.rate.value);
 
 /** Stock items matching what was typed: exact code, then codes and names starting with it, then the rest. */
@@ -95,7 +98,7 @@ function showList(row, input) {
       const option = el(
         "li",
         { className: "suggest__item", role: "option" },
-        el("img", { src: photoOf(item), alt: "", className: item.photo ? "" : "is-empty" }),
+        el("img", { src: photoOf(item), alt: "", className: hasPhoto(item) ? "" : "is-empty" }),
         el(
           "span",
           { className: "suggest__main" },
@@ -269,7 +272,7 @@ function update() {
     const item = items.get(row.matched);
     const src = photoOf(item);
     if (row.thumb.getAttribute("src") !== src) row.thumb.src = src;
-    row.thumb.classList.toggle("is-empty", !item?.photo);
+    row.thumb.classList.toggle("is-empty", !hasPhoto(item));
     let text = "";
     let tone = "";
     if (item) {
@@ -279,7 +282,7 @@ function update() {
         text = `स्टॉक में सिर्फ ${money(item.qty)} · Only ${money(item.qty)} left`;
       } else {
         tone = item.qty - want <= LOW_STOCK ? "warn" : "";
-        text = `स्टॉक ${money(item.qty)} · In stock`;
+        text = `स्टॉक ${money(item.qty)} ${item.unit || ""} · In stock`;
       }
     } else if (row.code.value.trim()) {
       // Half-typed codes that still match something just point to the list.
@@ -292,12 +295,15 @@ function update() {
     row.amount.textContent = `₹${money(lineAmount({ qty: row.qty.value, rate: row.rate.value }))}`;
   }
   const used = rows.filter(filled);
-  const total = billTotal(used.map((r) => ({ qty: r.qty.value, rate: r.rate.value })));
-  animateNumber($("total"), total, (v) => `₹${money(v)}`);
+  const subtotal = billTotal(used.map((r) => ({ qty: r.qty.value, rate: r.rate.value })));
+  const discount = Number($("discount").value) || 0;
+  animateNumber($("total"), Math.max(0, subtotal - discount), (v) => `₹${money(v)}`);
   $("count").textContent = used.length
-    ? `${used.length} सामान · ${used.length} item${used.length === 1 ? "" : "s"}`
+    ? `${used.length} सामान${discount ? ` · छूट ₹${money(discount)}` : ` · ${used.length} item${used.length === 1 ? "" : "s"}`}`
     : "अभी कोई सामान नहीं · No items yet";
 }
+
+const payment = () => document.querySelector('input[name="payment"]:checked')?.value ?? "cash";
 
 function clearErrors() {
   for (const f of document.querySelectorAll("#page-bill .field--error")) f.classList.remove("field--error");
@@ -322,6 +328,8 @@ function resetBill() {
   for (const row of rows.splice(0)) row.node.remove();
   $("customer").value = "";
   $("phone").value = "";
+  $("discount").value = "";
+  document.querySelector('input[name="payment"][value="cash"]').checked = true;
   clearErrors();
   addRow({ animate: false });
 }
@@ -349,6 +357,7 @@ async function makeBill() {
       code: row.matched,
       name: row.name.value.trim(),
       qty: Number(row.qty.value),
+      unit: items.get(row.matched)?.unit || "नग",
       rate: Number(row.rate.value),
     };
     if (!line.name) return rowError(row, row.name, "सामान का नाम लिखें · Enter the item name");
@@ -357,30 +366,42 @@ async function makeBill() {
     lines.push(line);
   }
 
+  const discountText = $("discount").value.trim();
+  const discount = Number(discountText) || 0;
+  if (discountText && (!(discount >= 0) || discount > billTotal(lines))) {
+    return fieldError($("discount"), "छूट कुल रकम से ज़्यादा नहीं हो सकती · Discount can't be more than the total");
+  }
+
+  const draft = {
+    date: today(),
+    createdAt: Date.now(),
+    customer,
+    phone,
+    lines,
+    discount,
+    payment: payment(),
+    by: currentUser()?.name ?? "",
+  };
   busy(button, true);
   try {
-    await loadItems();
-    const wanted = new Map();
-    for (const l of lines) if (l.code) wanted.set(l.code, (wanted.get(l.code) ?? 0) + l.qty);
-    const short = [...wanted]
-      .filter(([code, qty]) => qty > (items.get(code)?.qty ?? 0))
-      .map(([code]) => items.get(code)?.name ?? code);
-    if (
-      short.length &&
-      !(await ask(`इनका स्टॉक कम है: ${short.join(", ")}। फिर भी बिल बनाएं? · Not enough stock. Make the bill anyway?`, {
+    let bill;
+    try {
+      bill = await db.addBill(draft);
+    } catch (e) {
+      // Stock is checked inside the same commit, against the newest data.
+      if (!e.short) throw e;
+      const go = await ask(`इनका स्टॉक कम है: ${e.short.join(", ")}। फिर भी बिल बनाएं? · Not enough stock. Make the bill anyway?`, {
         ok: "हाँ, बनाएं · Yes",
-      }))
-    ) {
-      return;
+      });
+      if (!go) return;
+      bill = await db.addBill(draft, { allowShort: true });
     }
-    const bill = await db.addBill({ date: today(), createdAt: Date.now(), customer, phone, lines });
     resetBill();
     await loadItems();
     update();
     await showBill(bill, { fresh: true });
   } catch (e) {
-    console.error(e);
-    toast("कुछ गड़बड़ हुई, बिक्री पेज पर देखें · Something went wrong. Check the Sales page.", "bad");
+    toast(explain(e), "bad");
   } finally {
     busy(button, false);
   }
@@ -408,7 +429,7 @@ export async function showBill(bill, { fresh = false } = {}) {
   $("done-sub").textContent = fresh
     ? `बिल क्र. ${bill.no} · ${bill.customer}`
     : `${bill.customer} · ${showDate(bill.date)}`;
-  $("done-total").textContent = `₹${money(billTotal(bill.lines))}`;
+  $("done-total").textContent = `₹${money(billAmount(bill))}`;
   showPhone(bill);
   $("done-preview").replaceChildren(preview(canvases[0], 900));
   const pages = $("done-pages");
@@ -450,7 +471,7 @@ async function sendWhatsApp() {
     if (!phone) return toast("10 अंकों का सही नंबर लिखें · Enter a valid 10-digit number", "bad");
     bill.phone = phone;
     showPhone(bill);
-    db.saveBill(bill).catch(console.error);
+    db.setBillPhone(bill, phone).catch((e) => toast(explain(e), "bad"));
   }
   window.open(whatsappLink(bill.phone, bill, current.url), "_blank", "noopener");
 }
@@ -481,7 +502,8 @@ async function printPdf({ images }) {
 export function initBilling() {
   $("add-line").addEventListener("click", () => addRow({ focus: true }));
   $("make-bill").addEventListener("click", makeBill);
-  for (const id of ["customer", "phone"]) {
+  $("discount").addEventListener("input", update);
+  for (const id of ["customer", "phone", "discount"]) {
     $(id).addEventListener("input", (e) => e.target.closest(".field").classList.remove("field--error"));
   }
   $("customer").addEventListener("keydown", (e) => e.key === "Enter" && $("phone").focus());
