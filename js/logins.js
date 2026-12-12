@@ -127,9 +127,10 @@ export function flushLogs() {
  * Records a login event. `event`: "login" | "failed" | "logout".
  * Never pass a password here.
  */
-export async function record(event, { name, via = null, note = "" }) {
+export async function record(event, { name, via = null, note = "", location = null }) {
   const at = Date.now();
-  const [device, location] = await Promise.all([deviceInfo(), locate()]);
+  const [device, place] = await Promise.all([deviceInfo(), location ?? locate()]);
+  location = place;
   const entry = { at, event, name, via, note, device, location };
   const list = queued();
   list.push(entry);

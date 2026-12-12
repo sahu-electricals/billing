@@ -2232,3 +2232,13 @@ dialog.sheet.is-closing::backdrop {
 .login-row__noplace {
   color: var(--bad) !important;
 }
+.login__note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}

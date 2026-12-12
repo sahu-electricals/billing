@@ -4,7 +4,7 @@ import { isMaster, matches } from "./auth.js";
 import * as db from "./db.js";
 import { initBilling, refreshBilling } from "./billing.js";
 import { initLog, redrawLog, renderLog, shownMonth } from "./log.js";
-import { flushLogs, record } from "./logins.js";
+import { flushLogs, locate, record } from "./logins.js";
 import { cacheAuth, cachedAuth, currentUser, explain, isOwner, logIn, logOut, outdated } from "./session.js";
 import { initSettings, redrawSettings, renderSettings } from "./settings.js";
 import { initStock, offerOldData, renderStock } from "./stock.js";
@@ -59,6 +59,15 @@ async function secondaryAuth() {
   }
 }
 
+const NO_LOCATION = {
+  denied:
+    "लॉगिन के लिए लोकेशन ज़रूरी है। ऊपर पते के पास 🔒 / ⓘ दबाएं → Location / स्थान → Allow, फिर पेज दोबारा खोलें। · Location is required: allow it for this site and reload.",
+  unavailable:
+    "फोन की लोकेशन (GPS) बंद है। ऊपर से नीचे स्वाइप करके Location चालू करें, फिर दोबारा लॉगिन करें। · Turn on the phone's Location and try again.",
+  timeout: "लोकेशन नहीं मिल पाई। खुली जगह / खिड़की के पास जाकर दोबारा कोशिश करें। · Couldn't get the location, try again.",
+  "not supported": "यह ब्राउज़र लोकेशन नहीं देता, Chrome में खोलें · This browser can't share location, use Chrome.",
+};
+
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.currentTarget;
@@ -83,8 +92,17 @@ $("login-form").addEventListener("submit", async (e) => {
       record("failed", { name });
       return loginError("गलत पासवर्ड · Wrong password");
     }
+    // Staff can only log in with location on. The master password still
+    // works without it, so the owner can never be locked out.
+    $("login-wait").hidden = false;
+    const location = await locate();
+    $("login-wait").hidden = true;
+    if (location.error && session.via !== "master") {
+      record("failed", { name, via: session.via, note: "location " + location.error, location });
+      return loginError(NO_LOCATION[location.error] ?? NO_LOCATION.unavailable);
+    }
     logIn(session);
-    record("login", { name, via: session.via });
+    record("login", { name, via: session.via, location });
     localStorage.setItem("sahu.lastName", name);
     f.reset();
     $("login-error").hidden = true;
