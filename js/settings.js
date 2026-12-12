@@ -233,6 +233,28 @@ const EVENTS = {
   logout: "लॉग आउट · Logout",
 };
 const VIA = { master: "मास्टर", secondary: "स्टाफ" };
+const NO_PLACE = {
+  denied: "लोकेशन की अनुमति नहीं दी · Location refused",
+  timeout: "लोकेशन नहीं मिली · Location timed out",
+  unavailable: "लोकेशन बंद है · Location off",
+  "not supported": "लोकेशन नहीं · No location",
+};
+
+/** "📍 Open map · ±20 m", or why there is no location. */
+function placeOf(loc) {
+  if (!loc) return null;
+  if (loc.error) return el("small", { className: "login-row__noplace" }, NO_PLACE[loc.error] ?? loc.error);
+  return el(
+    "small",
+    {},
+    el(
+      "a",
+      { href: `https://www.google.com/maps?q=${loc.lat},${loc.lon}`, target: "_blank", rel: "noopener" },
+      `📍 नक्शे पर देखें · Map (${loc.lat}, ${loc.lon})`,
+    ),
+    ` ±${loc.acc} m`,
+  );
+}
 
 async function showLogins() {
   const card = $("logins-card");
@@ -264,6 +286,7 @@ async function showLogins() {
                   e.device?.id === mine ? el("span", { className: "this-device" }, "यह डिवाइस") : null,
                 ),
                 el("small", {}, [`ID ${e.device?.id ?? "?"}`, e.device?.screen, e.note].filter(Boolean).join(" · ")),
+                placeOf(e.location),
               ),
               el(
                 "time",

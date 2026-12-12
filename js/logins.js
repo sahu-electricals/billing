@@ -1,5 +1,6 @@
 // Login history: every login, failed try and logout is saved to the shared
-// data (logs/YYYY-MM.json) with which phone or laptop it was on.
+// data (logs/YYYY-MM.json) with which phone or laptop it was on, and where
+// (if the person allowed location).
 // Passwords are never recorded.
 //
 // A device that is not connected yet (or is offline) keeps the records and
@@ -70,6 +71,26 @@ export async function deviceInfo() {
   };
 }
 
+/**
+ * Where the device is. The browser asks the person once for permission;
+ * after that it is given without asking. Never holds up the login.
+ */
+export function locate() {
+  if (!navigator.geolocation) return Promise.resolve({ error: "not supported" });
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) =>
+        resolve({
+          lat: Math.round(coords.latitude * 1e5) / 1e5,
+          lon: Math.round(coords.longitude * 1e5) / 1e5,
+          acc: Math.round(coords.accuracy),
+        }),
+      (e) => resolve({ error: e.code === 1 ? "denied" : e.code === 3 ? "timeout" : "unavailable" }),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  });
+}
+
 export const deviceLabel = (d) =>
   [d.model, d.os, d.browser].filter(Boolean).join(" · ") || "Unknown device";
 
@@ -107,7 +128,9 @@ export function flushLogs() {
  * Never pass a password here.
  */
 export async function record(event, { name, via = null, note = "" }) {
-  const entry = { at: Date.now(), event, name, via, note, device: await deviceInfo() };
+  const at = Date.now();
+  const [device, location] = await Promise.all([deviceInfo(), locate()]);
+  const entry = { at, event, name, via, note, device, location };
   const list = queued();
   list.push(entry);
   localStorage.setItem(QUEUE, JSON.stringify(list.slice(-50)));

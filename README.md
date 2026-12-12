@@ -52,7 +52,7 @@ No password is stored anywhere as plain text, only as a salted PBKDF2-SHA256 has
 
 ## Login history
 
-Every login, wrong-password try and logout is saved in the shop data (`logs/YYYY-MM.json` in `billing-data`), with the name typed, master or staff login, and the device: phone or computer, model (Android Chrome tells it), system, browser, screen size and a device ID made once per browser. Passwords are never saved. A device that isn't connected or is offline keeps its records and sends them later. The owner sees the latest 100 in **Settings → लॉगिन रिकॉर्ड** (only with a master-password login).
+Every login, wrong-password try and logout is saved in the shop data (`logs/YYYY-MM.json` in `billing-data`), with the name typed, master or staff login, **where the device was** (the phone asks once for location permission; if refused, the record says so), and the device: phone or computer, model (Android Chrome tells it), system, browser, screen size and a device ID made once per browser. Passwords are never saved. A device that isn't connected or is offline keeps its records and sends them later. The owner sees the latest 100 in **Settings → लॉगिन रिकॉर्ड** (only with a master-password login).
 
 ## Settings
 
