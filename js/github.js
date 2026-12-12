@@ -2,6 +2,7 @@
 //
 //   data/meta.json        { lastBillNo }
 //   data/stock.json       { items: { CODE: { code, name, price, qty, unit, photo } } }
+//   data/settings.json    { design, auth }  bill design, secondary password hash
 //   bills/YYYY-MM.json    [ bill, … ]   one file per month
 //   photos/<blob-sha>.jpg
 //
@@ -95,12 +96,20 @@ export function connect({ api = "https://api.github.com", owner, repo, branch = 
 
   async function snapshot(sha, months) {
     if (cache?.sha !== sha) {
-      const [commit, meta, stock] = await Promise.all([
+      const [commit, meta, stock, settings] = await Promise.all([
         call(`/git/commits/${sha}`, { mode: "default" }).then(json),
         readFile("data/meta.json", sha),
         readFile("data/stock.json", sha),
+        readFile("data/settings.json", sha),
       ]);
-      cache = { sha, tree: commit.tree.sha, meta: meta ?? freshMeta(), stock: stock ?? { items: {} }, months: new Map() };
+      cache = {
+        sha,
+        tree: commit.tree.sha,
+        meta: meta ?? freshMeta(),
+        stock: stock ?? { items: {} },
+        settings: settings ?? {},
+        months: new Map(),
+      };
     }
     const snap = cache;
     await Promise.all(
@@ -142,6 +151,7 @@ export function connect({ api = "https://api.github.com", owner, repo, branch = 
       const draft = {
         meta: structuredClone(snap.meta),
         stock: structuredClone(snap.stock),
+        settings: structuredClone(snap.settings),
         months: new Map([...snap.months].map(([m, bills]) => [m, structuredClone(bills)])),
         files: [],
       };
@@ -153,6 +163,7 @@ export function connect({ api = "https://api.github.com", owner, repo, branch = 
       };
       write("data/meta.json", snap.meta, draft.meta);
       write("data/stock.json", snap.stock, draft.stock);
+      write("data/settings.json", snap.settings, draft.settings);
       for (const [m, bills] of draft.months) write(`bills/${m}.json`, snap.months.get(m), bills);
       for (const f of draft.files) files.push({ mode: "100644", type: "blob", ...f });
       if (!files.length) return value;
@@ -175,6 +186,7 @@ export function connect({ api = "https://api.github.com", owner, repo, branch = 
         tree: tree.sha,
         meta: draft.meta,
         stock: draft.stock,
+        settings: draft.settings,
         months: new Map([...snap.months, ...draft.months]),
       };
       return value;

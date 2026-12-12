@@ -34,18 +34,27 @@ Copy the token (starts with `github_pat_`).
 
 **3. Connect each phone / computer** (once per device)
 
-Open the app, log in, and paste the token in the **ऑनलाइन जोड़ें · Connect** box. It stays on that device only. To change it later: **Stock → इस डिवाइस का कनेक्शन बदलें**.
+Open the app, log in **with the master password**, and paste the token in the **ऑनलाइन जोड़ें · Connect** box. It stays on that device only. To change it later: **Stock → इस डिवाइस का कनेक्शन बदलें**.
 
 Keep the token private, like a password. It can only touch `billing-data`. If a phone is lost, delete the token on GitHub and make a new one.
 
 **Moving old data online:** a device that used the earlier offline version is asked once whether to send its old stock and bills online. This only works while the online data is still empty, so nobody's data gets overwritten.
 
-## Logins
+## Logins and passwords
 
-Set in `js/config.js` → `USERS`. Each login's name is printed on the bills it makes (बिल बनाया · Billed by).
-This is only a screen lock: anyone who reads the code can see the passwords. The real protection for the data is the token.
+Everyone logs in with **their name** (printed on the bills they make) and a password:
 
-Shop name, address, contacts and units are in the same file.
+- **Master password**: fixed, built into the app, never shown anywhere in it. Opens the app any time, and is needed the first time a new device is connected. Only the owner has it.
+- **Staff password** (secondary): the one you tell your staff. Change it in **Settings → स्टाफ का पासवर्ड**. Changing it needs the **permanent key**. When it changes, everyone logged in with the old one is logged out within about 15 seconds.
+- **Permanent key**: fixed, only used to change the staff password. Keep it safe; it is never needed for daily work.
+
+No password is stored anywhere as plain text, only as a salted PBKDF2-SHA256 hash (a one-way scramble). The master password and the key can only be replaced by a developer, by putting new hashes in `js/auth.js`.
+
+## Settings
+
+**Settings → बिल का डिज़ाइन** changes the bill for everyone: logo, shop name, address, the two "what we sell" lines, an extra line (GSTIN etc.), up to 6 contacts, colours, which columns to show (code, unit, amount in words) and the small texts. A preview shows the bill while you type. **Save** stores it online; every device uses it from the next bill.
+
+A new logo shows in the app, the PDF and prints. The page customers open from WhatsApp shows the shop details and colours from Settings but the logo built into the website.
 
 ## Use it on a phone like an app
 

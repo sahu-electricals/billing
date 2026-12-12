@@ -1,12 +1,13 @@
 // Start-up: login, the online connection, the three pages, and live updates
 // from the other logins.
-import { USERS } from "./config.js";
+import { isMaster, matches } from "./auth.js";
 import * as db from "./db.js";
 import { initBilling, refreshBilling } from "./billing.js";
 import { initLog, redrawLog, renderLog, shownMonth } from "./log.js";
-import { currentUser, explain, logIn, logOut } from "./session.js";
+import { cacheAuth, cachedAuth, currentUser, explain, isOwner, logIn, logOut, outdated } from "./session.js";
+import { initSettings, redrawSettings, renderSettings } from "./settings.js";
 import { initStock, offerOldData, renderStock } from "./stock.js";
-import { loadItems, onChange, sync } from "./store.js";
+import { loadItems, onChange, snap, sync } from "./store.js";
 import { $, busy, closeSheet, enter, openSheet, setupIcons, setupSheets, toast } from "./ui.js";
 
 setupIcons();
@@ -14,8 +15,9 @@ setupSheets();
 initBilling();
 initStock();
 initLog();
+initSettings();
 
-const PAGES = ["bill", "stock", "log"];
+const PAGES = ["bill", "stock", "log", "settings"];
 const pageNow = () => (PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "bill");
 
 // ---------- Live status ----------
@@ -39,22 +41,52 @@ function showApp() {
   else start();
 }
 
-$("login-form").addEventListener("submit", (e) => {
+function loginError(message) {
+  $("login-error").textContent = message;
+  $("login-error").hidden = false;
+  enter($("login-form"), "is-shake");
+}
+
+/** The newest secondary-password record (or the last one seen, when offline). */
+async function secondaryAuth() {
+  try {
+    const auth = (await sync([])).settings.auth ?? null;
+    cacheAuth(auth);
+    return auth;
+  } catch {
+    return cachedAuth();
+  }
+}
+
+$("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.currentTarget;
-  const id = f.elements.namedItem("id").value.trim().toLowerCase();
+  const name = f.elements.namedItem("name").value.trim();
   const password = f.elements.namedItem("password").value;
-  const user = USERS.find((u) => u.id.toLowerCase() === id && u.password === password);
-  if (user) {
-    logIn(user);
+  if (!name) return loginError("अपना नाम लिखें, यह बिल पर छपेगा · Enter your name");
+  if (!password) return loginError("पासवर्ड लिखें · Enter the password");
+  const button = $("login-go");
+  busy(button, true);
+  try {
+    let session = null;
+    if (await isMaster(password)) {
+      session = { name, via: "master" };
+    } else if (!db.hasToken()) {
+      return loginError("इस डिवाइस पर पहली बार मालिक मास्टर पासवर्ड से लॉगिन करके इसे जोड़ें · First login on a new device needs the master password");
+    } else {
+      const auth = await secondaryAuth();
+      if (!auth) return loginError("स्टाफ पासवर्ड अभी बना नहीं है · Staff password not set yet");
+      if (await matches(password, auth)) session = { name, via: "secondary", stamp: auth.changedAt };
+    }
+    if (!session) return loginError("गलत पासवर्ड · Wrong password");
+    logIn(session);
+    localStorage.setItem("sahu.lastName", name);
     f.reset();
     $("login-error").hidden = true;
     showApp();
     enter($("app"));
-  } else {
-    $("login-error").textContent = "गलत आईडी या पासवर्ड · Wrong ID or password";
-    $("login-error").hidden = false;
-    enter(f, "is-shake");
+  } finally {
+    busy(button, false);
   }
 });
 
@@ -65,10 +97,23 @@ $("pw-eye").addEventListener("click", (e) => {
   e.currentTarget.setAttribute("aria-pressed", String(show));
 });
 
-$("logout").addEventListener("click", () => {
+function leave() {
   logOut();
+  $("login-form").elements.namedItem("name").value = localStorage.getItem("sahu.lastName") ?? "";
   showApp();
-});
+}
+$("logout").addEventListener("click", leave);
+$("logout-2").addEventListener("click", leave);
+
+/** The staff password was changed elsewhere: this login has to sign in again. */
+function checkLogin() {
+  const auth = snap?.settings?.auth;
+  if (snap) cacheAuth(auth ?? null);
+  if (!outdated(auth)) return true;
+  leave();
+  toast("स्टाफ पासवर्ड बदल गया है, नए पासवर्ड से लॉगिन करें · Password changed, log in again", "bad");
+  return false;
+}
 
 // ---------- Connecting this device to the shared data ----------
 
@@ -105,7 +150,7 @@ $("sync").addEventListener("click", async () => {
   await check(true);
   toast(navigator.onLine ? "सब नया है · Up to date" : "इंटरनेट नहीं है · Offline", navigator.onLine ? "ok" : "bad");
 });
-$("change-token").addEventListener("click", () => openConnect());
+$("change-token").addEventListener("click", () => isOwner() && openConnect());
 window.addEventListener("sahu:needs-token", () => status("off", "टोकन देखें"));
 
 // ---------- Pages ----------
@@ -126,12 +171,14 @@ async function route() {
     if (page === "log") await renderLog();
     else await loadItems();
     status("live", LIVE);
+    if (!checkLogin()) return;
   } catch (e) {
     status("off", "ऑफ़लाइन · Offline");
     toast(explain(e), "bad");
   }
   if (page === "bill") refreshBilling();
   if (page === "stock") renderStock();
+  if (page === "settings") renderSettings();
   for (const p of PAGES) $(`page-${p}`).hidden = p !== page;
   if (shown !== page) {
     enter($(`page-${page}`));
@@ -143,11 +190,12 @@ window.addEventListener("hashchange", route);
 
 // When another login saves, redraw what is on screen (forms keep what is typed).
 onChange(() => {
-  if ($("app").hidden) return;
+  if ($("app").hidden || !checkLogin()) return;
   const page = pageNow();
   if (page === "bill") refreshBilling();
   if (page === "stock") renderStock();
   if (page === "log") redrawLog();
+  if (page === "settings") redrawSettings();
 });
 
 /** Asks GitHub whether anybody saved; downloads only if so. */
@@ -185,6 +233,7 @@ new ResizeObserver(() =>
   document.documentElement.style.setProperty("--top-h", `${$("top").offsetHeight}px`),
 ).observe($("top"));
 
+$("login-form").elements.namedItem("name").value = localStorage.getItem("sahu.lastName") ?? "";
 showApp();
 
 // Lets the app open quickly and be added to the home screen.

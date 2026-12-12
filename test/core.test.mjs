@@ -27,6 +27,7 @@ const bill = {
   payment: "upi",
   by: "साहू",
   cancelled: undefined,
+  design: undefined,
 };
 
 test("totals are exact", () => {
@@ -56,7 +57,7 @@ test("a bill survives the trip through the customer's link", async () => {
 });
 
 test("WhatsApp link goes to the customer's number", () => {
-  const url = whatsappLink("9302655580", bill, "https://example.com/view.html#abc");
+  const url = whatsappLink("9302655580", bill, "https://example.com/view.html#abc", "मे. साहू इलेक्ट्रिकल्स");
   assert.ok(url.startsWith("https://wa.me/919302655580?text="));
   assert.match(decodeURIComponent(url), /₹7,900.25/);
 });
@@ -84,4 +85,27 @@ test("links from the first version still open", async () => {
   const code = btoa(String.fromCharCode(...packed)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   const old = await unpackBill(code);
   assert.deepEqual(old.lines, [{ code: "", name: "Pump", qty: 1, unit: "", rate: 100 }]);
+});
+
+test("design changes travel inside the customer's link", async () => {
+  const withDesign = { ...bill, design: { main: "#14532d", showUnit: false } };
+  assert.deepEqual((await unpackBill(await packBill(withDesign))).design, withDesign.design);
+});
+
+test("passwords: hashes match only the right secret", async () => {
+  const { matches, secondaryRecord, normalizeCode } = await import("../js/auth.js");
+  const record = await secondaryRecord("dukan@2026");
+  assert.equal(await matches("dukan@2026", record), true);
+  assert.equal(await matches("Dukan@2026", record), false);
+  assert.notEqual((await secondaryRecord("dukan@2026")).hash, record.hash); // new salt every time
+  assert.equal(normalizeCode(" ab12-cd34 "), "AB12CD34");
+});
+
+test("design: only changes are kept, defaults fill the rest", async () => {
+  const { mergeDesign, designChanges, DEFAULT_DESIGN } = await import("../js/design.js");
+  const d = mergeDesign({ title: "बिल", nonsense: 1 });
+  assert.equal(d.title, "बिल");
+  assert.equal(d.name, DEFAULT_DESIGN.name);
+  assert.equal(d.nonsense, undefined);
+  assert.deepEqual(designChanges(d), { title: "बिल" });
 });

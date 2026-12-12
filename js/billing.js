@@ -14,7 +14,8 @@ import {
   whatsappLink,
 } from "./core.js";
 import { currentUser, explain } from "./session.js";
-import { items, loadItems } from "./store.js";
+import { designChanges } from "./design.js";
+import { items, loadItems, look } from "./store.js";
 import {
   $,
   animateNumber,
@@ -420,8 +421,12 @@ function pdfOf(c) {
 }
 
 export async function showBill(bill, { fresh = false } = {}) {
-  const [canvases, packed] = await Promise.all([drawBill(bill), packBill(bill)]);
-  const mine = { bill, canvases, url: `${new URL("view.html", location.href)}#${packed}`, pdf: null };
+  const shop = look();
+  const [canvases, packed] = await Promise.all([
+    drawBill(bill, shop),
+    packBill({ ...bill, design: designChanges(shop.design, { withLogo: false }) }),
+  ]);
+  const mine = { bill, canvases, shopName: shop.design.name, url: `${new URL("view.html", location.href)}#${packed}`, pdf: null };
   current = mine;
   const sheet = $("done");
   sheet.classList.toggle("is-fresh", fresh);
@@ -473,7 +478,7 @@ async function sendWhatsApp() {
     showPhone(bill);
     db.setBillPhone(bill, phone).catch((e) => toast(explain(e), "bad"));
   }
-  window.open(whatsappLink(bill.phone, bill, current.url), "_blank", "noopener");
+  window.open(whatsappLink(bill.phone, bill, current.url, current.shopName), "_blank", "noopener");
 }
 
 async function sharePdf({ blob }, { bill }) {

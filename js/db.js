@@ -146,6 +146,41 @@ export function deleteItem(original) {
   });
 }
 
+// ---------- Settings: bill design and the secondary password ----------
+
+/**
+ * Saves the bill design (only what differs from the defaults). Refuses if
+ * someone else saved the design after `seenAt` (when this screen loaded it).
+ */
+export async function saveDesign(changes, { seenAt, newLogo = null, by }) {
+  const logoSha = newLogo ? await gh().uploadBlob(blobOf(newLogo)) : null;
+  return gh().transact("Settings: bill design", [], (d) => {
+    const s = d.settings;
+    if ((s.designAt ?? null) !== (seenAt ?? null)) {
+      throw new Rejected("इसी बीच किसी और ने डिज़ाइन बदला। पेज दोबारा खोलें। · Someone else changed the design, open it again.");
+    }
+    const design = structuredClone(changes);
+    if (logoSha) {
+      design.logo = { sha: logoSha };
+      d.files.push({ path: `photos/${logoSha}.png`, sha: logoSha });
+    }
+    const old = s.design?.logo?.sha;
+    if (old && old !== design.logo?.sha) d.files.push({ path: `photos/${old}.png`, sha: null });
+    s.design = design;
+    s.designAt = Date.now();
+    s.designBy = by;
+    return s.designAt;
+  });
+}
+
+/** Stores a new secondary-password record (the caller has checked the key). */
+export function setSecondary(record, by) {
+  return gh().transact("Settings: staff password changed", [], (d) => {
+    d.settings.auth = { ...record, changedAt: Date.now(), changedBy: by };
+    return d.settings.auth;
+  });
+}
+
 // ---------- Photos ----------
 
 const photoUrls = new Map(); // blob sha -> object URL

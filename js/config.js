@@ -1,11 +1,7 @@
 // Shop settings. Change them here, then push to GitHub.
 // दुकान की सेटिंग यहाँ से बदलें।
 
-// Who can log in. Each person's name is printed on the bills they make.
-export const USERS = [
-  { id: "sahu", password: "sahu123", name: "साहू" },
-  { id: "staff", password: "staff123", name: "स्टाफ" },
-];
+// Passwords are in auth.js (master + key) and Settings (secondary password).
 
 // Where the shared stock and bills are saved: a PRIVATE GitHub repository.
 // Each phone/computer is connected once with a token (see README).
@@ -16,7 +12,7 @@ export const GITHUB = {
   branch: "main",
 };
 
-// Printed on every bill.
+// The bill's default shop details. Settings → Bill design can change them for everyone.
 export const SHOP = {
   name: "मे. साहू मोटर रिवाइंडिंग वर्कशॉप एंड इलेक्ट्रिकल्स",
   address: "ग्राम – बुढ़नी (परसट्टी), जिला – धमतरी (छ.ग.)",

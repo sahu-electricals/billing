@@ -108,6 +108,8 @@ export async function packBill(bill) {
     b: bill.by || "",
     z: bill.cancelled ? 1 : 0,
   };
+  // Bill design changes made in Settings (only what differs from the defaults).
+  if (bill.design && Object.keys(bill.design).length) small.s = bill.design;
   const bytes = await pipe(
     new TextEncoder().encode(JSON.stringify(small)),
     new CompressionStream("deflate-raw"),
@@ -138,13 +140,14 @@ export async function unpackBill(code) {
     payment: s.m || "",
     by: s.b || "",
     cancelled: s.z ? {} : undefined,
+    design: s.s,
   };
 }
 
-export function whatsappLink(phone, bill, billUrl) {
+export function whatsappLink(phone, bill, billUrl, shopName) {
   const text = [
     `नमस्ते ${bill.customer} जी,`,
-    `मे. साहू मोटर रिवाइंडिंग वर्कशॉप एंड इलेक्ट्रिकल्स`,
+    shopName,
     `बिल क्र. ${bill.no}, दिनांक ${showDate(bill.date)}`,
     `कुल रकम: ₹${money(billAmount(bill))}`,
     ``,

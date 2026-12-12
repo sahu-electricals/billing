@@ -462,9 +462,9 @@ input[type="search"]::-webkit-search-cancel-button {
   grid-area: tabs;
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   justify-self: center;
-  width: min(520px, 100%);
+  width: min(640px, 100%);
   padding: 4px;
   border-radius: 14px;
   background: var(--soft);
@@ -474,7 +474,7 @@ input[type="search"]::-webkit-search-cancel-button {
   top: 4px;
   bottom: 4px;
   left: 4px;
-  width: calc((100% - 8px) / 3);
+  width: calc((100% - 8px) / 4);
   border-radius: 10px;
   background: var(--navy);
   box-shadow: 0 6px 14px rgb(18 48 92 / 28%);
@@ -1954,4 +1954,206 @@ dialog.sheet.is-closing::backdrop {
   display: block;
   margin-top: 4px;
   color: var(--muted);
+}
+
+/* ---------- Settings ---------- */
+
+.set-layout {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 1000px) {
+  .set-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 0.85fr);
+    grid-template-areas:
+      "design preview"
+      "pw preview"
+      "device preview";
+    align-items: start;
+  }
+  .set-design {
+    grid-area: design;
+  }
+  .set-pw {
+    grid-area: pw;
+  }
+  .set-device {
+    grid-area: device;
+  }
+  .set-preview {
+    grid-area: preview;
+    position: sticky;
+    top: calc(var(--top-h) + 14px);
+  }
+}
+.set-form {
+  display: grid;
+  gap: 12px;
+}
+.set-sub {
+  margin: 14px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--navy);
+  font-size: 16px;
+}
+.set-sub small,
+.toggle small,
+.colors small {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.set-text {
+  margin: 0 0 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.set-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+}
+.set-save .hint {
+  margin: 0;
+}
+.logo-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.logo-row__img {
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 84px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+.logo-row__img img {
+  max-width: 100%;
+  max-height: 100%;
+}
+.logo-row__actions {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.contacts {
+  display: grid;
+  gap: 8px;
+}
+.contact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) 40px;
+  gap: 8px;
+}
+.contact input {
+  min-width: 0;
+}
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: 600 13px var(--font);
+  cursor: pointer;
+}
+.preset i {
+  display: flex;
+  overflow: hidden;
+  border-radius: 999px;
+}
+.preset i b {
+  width: 12px;
+  height: 22px;
+}
+.colors {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.colors label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.colors small {
+  display: block;
+  margin: 0;
+}
+.colors input {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.toggle input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--navy);
+}
+.set-preview__page {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  aspect-ratio: 2480 / 3508;
+}
+.set-preview__page canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media (max-width: 719px) {
+  .tabs a {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+  }
+  .tabs a > span {
+    justify-items: center;
+  }
+  .tabs a small {
+    display: none;
+  }
+  .colors {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
