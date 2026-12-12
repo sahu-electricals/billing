@@ -3,6 +3,7 @@
 //   data/meta.json        { lastBillNo }
 //   data/stock.json       { items: { CODE: { code, name, price, qty, unit, photo } } }
 //   data/settings.json    { design, auth }  bill design, secondary password hash
+//   logs/YYYY-MM.json     [ login record, … ]  who logged in, when, on which device
 //   bills/YYYY-MM.json    [ bill, … ]   one file per month
 //   photos/<blob-sha>.jpg
 //
@@ -143,9 +144,11 @@ export function connect({ api = "https://api.github.com", owner, repo, branch = 
    * Runs `work(draft)` on a copy of the data and saves the result as one
    * commit. If someone else saved first, starts again on their data.
    * `work` may set draft.files = [{ path, sha }] to add (or, with sha null,
-   * remove) other files such as photos.
+   * remove) other files such as photos. Other JSON files named in `json`
+   * are read into draft.json (a Map of path → value, null if missing) and
+   * written back if changed.
    */
-  async function transact(message, months, work) {
+  async function transact(message, months, work, { json: jsonFiles = [] } = {}) {
     for (let attempt = 0; ; attempt++) {
       const snap = attempt === 0 ? await current(months) : await refresh(months);
       const draft = {
@@ -154,7 +157,10 @@ export function connect({ api = "https://api.github.com", owner, repo, branch = 
         settings: structuredClone(snap.settings),
         months: new Map([...snap.months].map(([m, bills]) => [m, structuredClone(bills)])),
         files: [],
+        json: new Map(),
       };
+      const extra = new Map(await Promise.all(jsonFiles.map(async (p) => [p, await readFile(p, snap.sha)])));
+      for (const [p, v] of extra) draft.json.set(p, structuredClone(v));
       const value = await work(draft);
 
       const files = [];
@@ -165,6 +171,7 @@ export function connect({ api = "https://api.github.com", owner, repo, branch = 
       write("data/stock.json", snap.stock, draft.stock);
       write("data/settings.json", snap.settings, draft.settings);
       for (const [m, bills] of draft.months) write(`bills/${m}.json`, snap.months.get(m), bills);
+      for (const [p, v] of draft.json) if (v !== null && v !== undefined) write(p, extra.get(p), v);
       for (const f of draft.files) files.push({ mode: "100644", type: "blob", ...f });
       if (!files.length) return value;
 
@@ -176,8 +183,8 @@ export function connect({ api = "https://api.github.com", owner, repo, branch = 
       const moved = await call(`/git/refs/heads/${branch}`, { method: "PATCH", body: { sha: commit.sha, force: false } });
       if (moved.status === 422 || moved.status === 409) {
         // Someone else saved first. Wait a moment, then redo the change on their data.
-        if (attempt >= 8) throw new GitHubError(409, "busy");
-        await sleep(100 + Math.random() * 300 * (attempt + 1));
+        if (attempt >= 20) throw new GitHubError(409, "busy");
+        await sleep(Math.min(2500, 100 + Math.random() * 250 * (attempt + 1)));
         continue;
       }
       await ok(moved);
@@ -224,5 +231,10 @@ export function connect({ api = "https://api.github.com", owner, repo, branch = 
       .reverse();
   }
 
-  return { refresh, current, transact, changed, uploadBlob, readBlob, months, get sha() { return cache?.sha; } };
+  /** Any JSON file at the newest commit (null if missing). */
+  async function readJson(path) {
+    return readFile(path, await latestSha());
+  }
+
+  return { refresh, current, transact, readJson, changed, uploadBlob, readBlob, months, get sha() { return cache?.sha; } };
 }

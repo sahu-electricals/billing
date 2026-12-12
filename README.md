@@ -50,6 +50,10 @@ Everyone logs in with **their name** (printed on the bills they make) and a pass
 
 No password is stored anywhere as plain text, only as a salted PBKDF2-SHA256 hash (a one-way scramble). The master password and the key can only be replaced by a developer, by putting new hashes in `js/auth.js`.
 
+## Login history
+
+Every login, wrong-password try and logout is saved in the shop data (`logs/YYYY-MM.json` in `billing-data`), with the name typed, master or staff login, and the device: phone or computer, model (Android Chrome tells it), system, browser, screen size and a device ID made once per browser. Passwords are never saved. A device that isn't connected or is offline keeps its records and sends them later. The owner sees the latest 100 in **Settings → लॉगिन रिकॉर्ड** (only with a master-password login).
+
 ## Settings
 
 **Settings → बिल का डिज़ाइन** changes the bill for everyone: logo, shop name, address, the two "what we sell" lines, an extra line (GSTIN etc.), up to 6 contacts, colours, which columns to show (code, unit, amount in words) and the small texts. A preview shows the bill while you type. **Save** stores it online; every device uses it from the next bill.

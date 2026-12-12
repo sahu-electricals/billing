@@ -5,6 +5,7 @@ import { drawBill, preview } from "./bill-pdf.js";
 import { today } from "./core.js";
 import * as db from "./db.js";
 import { COLOR_PRESETS, designChanges, mergeDesign } from "./design.js";
+import { deviceId, deviceLabel } from "./logins.js";
 import { currentUser, explain, isOwner, logIn } from "./session.js";
 import { look, snap, sync } from "./store.js";
 import { $, busy, el, enter, icon, toast } from "./ui.js";
@@ -224,6 +225,60 @@ async function changePassword(e) {
   }
 }
 
+// ---------- Login history (owner only) ----------
+
+const EVENTS = {
+  login: "लॉगिन · Login",
+  failed: "गलत पासवर्ड · Failed",
+  logout: "लॉग आउट · Logout",
+};
+const VIA = { master: "मास्टर", secondary: "स्टाफ" };
+
+async function showLogins() {
+  const card = $("logins-card");
+  card.hidden = !isOwner();
+  if (card.hidden) return;
+  const list = $("logins-list");
+  try {
+    const now = new Date();
+    const month = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const [a, b] = await Promise.all([db.readLogs(month(now)), db.readLogs(month(last))]);
+    const entries = [...b, ...a].sort((x, y) => y.at - x.at).slice(0, 100);
+    const mine = deviceId();
+    list.replaceChildren(
+      ...(entries.length
+        ? entries.map((e) =>
+            el(
+              "li",
+              { className: `login-row is-${e.event}` },
+              el("span", { className: "login-row__icon" }, icon(e.device?.type === "phone" ? "phone" : "laptop", 20)),
+              el(
+                "span",
+                {},
+                el("b", {}, `${e.name || "?"} · ${EVENTS[e.event] ?? e.event}${e.via ? ` (${VIA[e.via] ?? e.via})` : ""}`),
+                el(
+                  "small",
+                  {},
+                  deviceLabel(e.device ?? {}),
+                  e.device?.id === mine ? el("span", { className: "this-device" }, "यह डिवाइस") : null,
+                ),
+                el("small", {}, [`ID ${e.device?.id ?? "?"}`, e.device?.screen, e.note].filter(Boolean).join(" · ")),
+              ),
+              el(
+                "time",
+                { dateTime: new Date(e.at).toISOString() },
+                new Date(e.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }),
+              ),
+            ),
+          )
+        : [el("li", { className: "set-text" }, "अभी कोई रिकॉर्ड नहीं · No logins recorded yet")]),
+    );
+  } catch (err) {
+    list.replaceChildren(el("li", { className: "set-text" }, explain(err)));
+  }
+}
+
 // ---------- Page ----------
 
 export function renderSettings() {
@@ -234,6 +289,7 @@ export function renderSettings() {
     ? `${user.name} · ${user.via === "master" ? "मास्टर पासवर्ड से लॉगिन · Master login" : "स्टाफ पासवर्ड से लॉगिन · Staff login"}`
     : "";
   $("change-token").hidden = !isOwner();
+  showLogins();
 }
 
 export function initSettings() {
@@ -288,6 +344,7 @@ export function initSettings() {
     changed();
   });
   $("pw-form").addEventListener("submit", changePassword);
+  $("logins-refresh").addEventListener("click", showLogins);
   $("pw-form").addEventListener("input", () => ($("pw-error").hidden = true));
 }
 

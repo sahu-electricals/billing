@@ -1969,6 +1969,7 @@ dialog.sheet.is-closing::backdrop {
     grid-template-areas:
       "design preview"
       "pw preview"
+      "logins preview"
       "device preview";
     align-items: start;
   }
@@ -1980,6 +1981,9 @@ dialog.sheet.is-closing::backdrop {
   }
   .set-device {
     grid-area: device;
+  }
+  .set-logins {
+    grid-area: logins;
   }
   .set-preview {
     grid-area: preview;
@@ -2156,4 +2160,68 @@ dialog.sheet.is-closing::backdrop {
   .colors {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.logins {
+  display: grid;
+  gap: 8px;
+  max-height: 520px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.login-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.login-row__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--navy);
+}
+.login-row.is-failed .login-row__icon {
+  background: rgb(200 30 30 / 10%);
+  color: var(--bad);
+}
+.login-row.is-logout .login-row__icon {
+  color: var(--faint);
+}
+.login-row b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.login-row small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.login-row time {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.login-row .this-device {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgb(255 204 51 / 40%);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
 }

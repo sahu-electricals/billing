@@ -81,3 +81,14 @@ test("a wrong token is reported, not retried", async () => {
   const bad = connect({ api: mock.url, owner: "shop", repo: "data", token: "nope" });
   await assert.rejects(bad.refresh(), (e) => e.status === 401);
 });
+
+test("login records from several devices at once are all kept", async () => {
+  const path = "logs/2026-12.json";
+  const log = (c, name) =>
+    c.transact(`Login log: ${name}`, [], (d) => d.json.set(path, [...(d.json.get(path) ?? []), { name, at: Date.now() }]), { json: [path] });
+  const devices = [client(), client(), client()];
+  await Promise.all(devices.flatMap((c, i) => [log(c, `D${i}-a`), log(c, `D${i}-b`)]));
+  const saved = await client().readJson(path);
+  assert.equal(saved.length, 6);
+  assert.deepEqual(saved.map((e) => e.name).sort(), ["D0-a", "D0-b", "D1-a", "D1-b", "D2-a", "D2-b"]);
+});

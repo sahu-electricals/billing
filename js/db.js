@@ -181,6 +181,28 @@ export function setSecondary(record, by) {
   });
 }
 
+// ---------- Login history ----------
+
+/** Adds login records to logs/YYYY-MM.json (one commit for all of them). */
+export function addLogs(entries) {
+  const month = (at) => {
+    const d = new Date(at); // the shop's own (local) month, like the bill files
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  };
+  const byFile = Map.groupBy(entries, (e) => `logs/${month(e.at)}.json`);
+  const first = entries[0];
+  return gh().transact(
+    `Login log: ${first.event} ${first.name}${entries.length > 1 ? ` (+${entries.length - 1})` : ""}`,
+    [],
+    (d) => {
+      for (const [path, list] of byFile) d.json.set(path, [...(d.json.get(path) ?? []), ...list]);
+    },
+    { json: [...byFile.keys()] },
+  );
+}
+
+export const readLogs = async (month) => (await gh().readJson(`logs/${month}.json`)) ?? [];
+
 // ---------- Photos ----------
 
 const photoUrls = new Map(); // blob sha -> object URL

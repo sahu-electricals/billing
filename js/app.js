@@ -4,6 +4,7 @@ import { isMaster, matches } from "./auth.js";
 import * as db from "./db.js";
 import { initBilling, refreshBilling } from "./billing.js";
 import { initLog, redrawLog, renderLog, shownMonth } from "./log.js";
+import { flushLogs, record } from "./logins.js";
 import { cacheAuth, cachedAuth, currentUser, explain, isOwner, logIn, logOut, outdated } from "./session.js";
 import { initSettings, redrawSettings, renderSettings } from "./settings.js";
 import { initStock, offerOldData, renderStock } from "./stock.js";
@@ -78,8 +79,12 @@ $("login-form").addEventListener("submit", async (e) => {
       if (!auth) return loginError("स्टाफ पासवर्ड अभी बना नहीं है · Staff password not set yet");
       if (await matches(password, auth)) session = { name, via: "secondary", stamp: auth.changedAt };
     }
-    if (!session) return loginError("गलत पासवर्ड · Wrong password");
+    if (!session) {
+      record("failed", { name });
+      return loginError("गलत पासवर्ड · Wrong password");
+    }
     logIn(session);
+    record("login", { name, via: session.via });
     localStorage.setItem("sahu.lastName", name);
     f.reset();
     $("login-error").hidden = true;
@@ -97,20 +102,22 @@ $("pw-eye").addEventListener("click", (e) => {
   e.currentTarget.setAttribute("aria-pressed", String(show));
 });
 
-function leave() {
+function leave(note = "") {
+  const user = currentUser();
+  if (user) record("logout", { name: user.name, via: user.via, note });
   logOut();
   $("login-form").elements.namedItem("name").value = localStorage.getItem("sahu.lastName") ?? "";
   showApp();
 }
-$("logout").addEventListener("click", leave);
-$("logout-2").addEventListener("click", leave);
+$("logout").addEventListener("click", () => leave());
+$("logout-2").addEventListener("click", () => leave());
 
 /** The staff password was changed elsewhere: this login has to sign in again. */
 function checkLogin() {
   const auth = snap?.settings?.auth;
   if (snap) cacheAuth(auth ?? null);
   if (!outdated(auth)) return true;
-  leave();
+  leave("staff password changed");
   toast("स्टाफ पासवर्ड बदल गया है, नए पासवर्ड से लॉगिन करें · Password changed, log in again", "bad");
   return false;
 }
@@ -135,6 +142,7 @@ $("connect-form").addEventListener("submit", async (e) => {
     await sync();
     await closeSheet($("connect"));
     toast("ऑनलाइन जुड़ गया · Connected");
+    flushLogs();
     start();
   } catch (err) {
     db.setToken("");
@@ -224,7 +232,11 @@ function start() {
   offerOldData();
   setInterval(() => document.visibilityState === "visible" && check(), 15_000);
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && check());
-  window.addEventListener("online", () => check(true));
+  window.addEventListener("online", () => {
+    check(true);
+    flushLogs();
+  });
+  flushLogs();
   window.addEventListener("offline", () => status("off", "ऑफ़लाइन · Offline"));
 }
 
