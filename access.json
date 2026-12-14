@@ -1,0 +1,17 @@
+{
+ "v": 1,
+ "note": "Encrypted. Opens only with the shop's passwords.",
+ "token": {
+  "iv": "8oiAsJ+SXiSQs8Q7",
+  "ct": "r6/+DvpYu3R+yB2Yf0gnJF4ZbUZYwLNioON17BmW77gUv2NYT0xfPQkyjhzooxTEpsAImyaliUd7ojugQO7KMtGT25Ml2C3ZaFxuLAdb+oojbWRvZxBKQeXnTbVel4hNIVf//hC+xpNVHFyNfw=="
+ },
+ "keys": {
+  "master": {
+   "salt": "pY7fxcchYhJp0LZHCX/IBQ==",
+   "iter": 600000,
+   "iv": "7FxTDyc6lkWYF6OP",
+   "ct": "lTOPie/WbaNfJ74wPvAql1UrufNbOo3uXRhZaHZPzrHvW5F2In5GslHPY/aeO+1L"
+  }
+ },
+ "updatedAt": 1797229934911
+}
