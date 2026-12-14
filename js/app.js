@@ -181,30 +181,49 @@ function openConnect(message = "") {
   $("connect-error").textContent = message;
   $("connect-error").hidden = !message;
   $("token").value = "";
+  $("connect-master").value = masterPassword ?? "";
   openSheet($("connect"));
 }
 
 $("connect-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const token = $("token").value.trim();
-  if (!token) return;
+  const master = $("connect-master").value;
+  const fail = (message) => {
+    $("connect-error").textContent = message;
+    $("connect-error").hidden = false;
+  };
+  if (!token) return fail("टोकन डालें · Paste the token");
+  if (!(await isMaster(master))) return fail("मास्टर पासवर्ड गलत है · Wrong master password");
+  masterPassword = master;
   const button = $("connect-save");
   busy(button, true);
   db.setToken(token);
   try {
     await sync();
-    await closeSheet($("connect"));
-    toast("ऑनलाइन जुड़ गया · Connected");
-    flushLogs();
-    // Share the (new) token with other devices, locked by the passwords.
-    if (masterPassword || hasShopKey()) {
-      publishAccess({ token, masterPassword }).catch((err) => toast(publishProblem(err), "bad"));
-    }
-    start();
   } catch (err) {
     db.setToken("");
-    $("connect-error").textContent = explain(err);
-    $("connect-error").hidden = false;
+    busy(button, false);
+    return fail(explain(err));
+  }
+  try {
+    // Lock the token with the passwords and put it on the website, so other
+    // devices connect with just a password.
+    try {
+      await publishAccess({ token, masterPassword });
+    } catch (err) {
+      await closeSheet($("connect"));
+      toast(publishProblem(err), "bad");
+      flushLogs();
+      start();
+      return;
+    }
+    await closeSheet($("connect"));
+    toast("जुड़ गया। स्टाफ पासवर्ड एक बार Settings में सेट करें, फिर नए फोन बिना टोकन चलेंगे · Connected. Set the staff password once in Settings.");
+    flushLogs();
+    start();
+  } catch (err) {
+    fail(explain(err));
   } finally {
     busy(button, false);
   }

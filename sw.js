@@ -1,6 +1,6 @@
 // Lets the app open without internet. Always tries the network first, so
 // updates pushed to GitHub show up straight away; falls back to the saved copy.
-const CACHE = "sahu-billing-v3";
+const CACHE = "sahu-billing-v4";
 
 self.addEventListener("install", () => self.skipWaiting());
 
