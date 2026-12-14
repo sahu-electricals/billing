@@ -109,3 +109,15 @@ test("design: only changes are kept, defaults fill the rest", async () => {
   assert.equal(d.nonsense, undefined);
   assert.deepEqual(designChanges(d), { title: "बिल" });
 });
+
+test("token lock: right password opens it, wrong one opens nothing", async () => {
+  const a = await import("../js/auth.js");
+  const shopKey = a.randomBytes(32);
+  const box = await a.lockWithPassword(shopKey, "staff-pass-1");
+  assert.deepEqual(await a.unlockWithPassword(box, "staff-pass-1"), shopKey);
+  assert.equal(await a.unlockWithPassword(box, "staff-pass-2"), null);
+  const sealed = await a.lockText(shopKey, "github_pat_example");
+  assert.equal(await a.unlockText(shopKey, sealed), "github_pat_example");
+  assert.equal(await a.unlockText(a.randomBytes(32), sealed), null);
+  assert.ok(!JSON.stringify(sealed).includes("github_pat"));
+});

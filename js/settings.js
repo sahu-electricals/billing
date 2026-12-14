@@ -5,6 +5,7 @@ import { drawBill, preview } from "./bill-pdf.js";
 import { today } from "./core.js";
 import * as db from "./db.js";
 import { COLOR_PRESETS, designChanges, mergeDesign } from "./design.js";
+import { hasShopKey, publishAccess, publishProblem } from "./access.js";
 import { deviceId, deviceLabel } from "./logins.js";
 import { currentUser, explain, isOwner, logIn } from "./session.js";
 import { look, snap, sync } from "./store.js";
@@ -217,7 +218,17 @@ async function changePassword(e) {
     $("pw-form").reset();
     await sync();
     showPwStatus();
-    toast("पासवर्ड बदल गया · Staff password changed");
+    // New devices: the new password opens the token, the old one no longer does.
+    if (hasShopKey()) {
+      try {
+        await publishAccess({ token: db.getToken(), staffPassword: next });
+        toast("पासवर्ड बदल गया, नए डिवाइस पर भी यही चलेगा · Staff password changed (new devices too)");
+      } catch (err) {
+        toast(publishProblem(err), "bad");
+      }
+    } else {
+      toast("पासवर्ड बदल गया। नए डिवाइस के लिए: मास्टर पासवर्ड से दोबारा लॉगिन करके एक बार फिर बदलें। · Changed. For new devices, log in with the master password and change it once more.");
+    }
   } catch (err) {
     pwError(explain(err));
   } finally {

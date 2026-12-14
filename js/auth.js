@@ -52,4 +52,59 @@ export async function secondaryRecord(password) {
   return { salt, hash: await hashSecret(password, salt), iter: ITER };
 }
 
-export const MIN_SECONDARY = 6;
+export const MIN_SECONDARY = 8;
+
+// ---------- Encryption for the shared token (see access.js) ----------
+// AES-256-GCM. A wrong password or key fails the GCM check, so nothing
+// half-decrypted ever comes out.
+
+const WRAP_ITER = 600000;
+
+export const randomBytes = (n) => crypto.getRandomValues(new Uint8Array(n));
+export const bytesToB64 = (bytes) => toB64(bytes);
+export const b64ToBytes = (s) => fromB64(s);
+
+async function passwordKey(password, salt, iter) {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: iter },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+const rawKey = (bytes) => crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
+
+async function seal(key, bytes) {
+  const iv = randomBytes(12);
+  return { iv: toB64(iv), ct: toB64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, bytes)) };
+}
+
+async function open(key, box) {
+  try {
+    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(box.iv) }, key, fromB64(box.ct)));
+  } catch {
+    return null; // wrong key or tampered
+  }
+}
+
+/** Encrypts bytes with a password. */
+export async function lockWithPassword(bytes, password) {
+  const salt = randomBytes(16);
+  return { salt: toB64(salt), iter: WRAP_ITER, ...(await seal(await passwordKey(password, salt, WRAP_ITER), bytes)) };
+}
+
+/** The bytes, or null if the password is wrong. */
+export async function unlockWithPassword(box, password) {
+  if (!box?.salt) return null;
+  return open(await passwordKey(password, fromB64(box.salt), box.iter ?? WRAP_ITER), box);
+}
+
+export const lockText = async (keyBytes, text) => seal(await rawKey(keyBytes), new TextEncoder().encode(text));
+
+export async function unlockText(keyBytes, box) {
+  const bytes = box && (await open(await rawKey(keyBytes), box));
+  return bytes ? new TextDecoder().decode(bytes) : null;
+}

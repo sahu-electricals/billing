@@ -1,5 +1,6 @@
 // Start-up: login, the online connection, the three pages, and live updates
 // from the other logins.
+import { loadAccess, hasShopKey, publishAccess, publishProblem, unlockToken } from "./access.js";
 import { isMaster, matches } from "./auth.js";
 import * as db from "./db.js";
 import { initBilling, refreshBilling } from "./billing.js";
@@ -42,6 +43,23 @@ function showApp() {
   else start();
 }
 
+let masterPassword = null;
+
+/**
+ * After a master login on a connected device: make sure new devices can get
+ * the token with a password (access.json). Writes only if something is missing.
+ */
+async function setUpAccess() {
+  if (!db.hasToken() || !masterPassword) return;
+  const access = await loadAccess();
+  if (access?.keys?.master && hasShopKey()) return;
+  try {
+    await publishAccess({ token: db.getToken(), masterPassword });
+  } catch (err) {
+    toast(publishProblem(err), "bad");
+  }
+}
+
 function loginError(message) {
   $("login-error").textContent = message;
   $("login-error").hidden = false;
@@ -81,9 +99,24 @@ $("login-form").addEventListener("submit", async (e) => {
     let session = null;
     if (await isMaster(password)) {
       session = { name, via: "master" };
-    } else if (!db.hasToken()) {
-      return loginError("इस डिवाइस पर पहली बार मालिक मास्टर पासवर्ड से लॉगिन करके इसे जोड़ें · First login on a new device needs the master password");
+      masterPassword = password; // kept in memory only, to set up new-device access
+      // A new device: the master password opens the shared token.
+      if (!db.hasToken()) {
+        const token = await unlockToken(password, "master");
+        if (token) db.setToken(token);
+      }
     } else {
+      // A new device: the staff password opens the shared token.
+      if (!db.hasToken()) {
+        const token = await unlockToken(password, "secondary");
+        if (!token) {
+          record("failed", { name });
+          return loginError(
+            "गलत पासवर्ड। अगर पासवर्ड सही है तो मालिक एक बार मास्टर पासवर्ड से लॉगिन करके स्टाफ पासवर्ड दोबारा सेट करें। · Wrong password, or new-device access isn't set up yet.",
+          );
+        }
+        db.setToken(token);
+      }
       const auth = await secondaryAuth();
       if (!auth) return loginError("स्टाफ पासवर्ड अभी बना नहीं है · Staff password not set yet");
       if (await matches(password, auth)) session = { name, via: "secondary", stamp: auth.changedAt };
@@ -103,6 +136,7 @@ $("login-form").addEventListener("submit", async (e) => {
     }
     logIn(session);
     record("login", { name, via: session.via, location });
+    if (session.via === "master") setUpAccess();
     localStorage.setItem("sahu.lastName", name);
     f.reset();
     $("login-error").hidden = true;
@@ -124,6 +158,7 @@ function leave(note = "") {
   const user = currentUser();
   if (user) record("logout", { name: user.name, via: user.via, note });
   logOut();
+  masterPassword = null;
   $("login-form").elements.namedItem("name").value = localStorage.getItem("sahu.lastName") ?? "";
   showApp();
 }
@@ -161,6 +196,10 @@ $("connect-form").addEventListener("submit", async (e) => {
     await closeSheet($("connect"));
     toast("ऑनलाइन जुड़ गया · Connected");
     flushLogs();
+    // Share the (new) token with other devices, locked by the passwords.
+    if (masterPassword || hasShopKey()) {
+      publishAccess({ token, masterPassword }).catch((err) => toast(publishProblem(err), "bad"));
+    }
     start();
   } catch (err) {
     db.setToken("");

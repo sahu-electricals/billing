@@ -40,6 +40,16 @@ Keep the token private, like a password. It can only touch `billing-data`. If a 
 
 **Moving old data online:** a device that used the earlier offline version is asked once whether to send its old stock and bills online. This only works while the online data is still empty, so nobody's data gets overwritten.
 
+## New devices: just log in
+
+After the owner's first device is connected, no other device needs the token: log in with the staff (or master) password and it connects by itself.
+
+How: `access.json` on this website holds the token **encrypted** (AES-256-GCM) with a random shop key, and that key encrypted once with the master password and once with the staff password (PBKDF2-SHA256, 600,000 rounds). The right password opens it; a wrong one opens nothing. Changing the staff password replaces its copy, so the old password stops working on new devices.
+
+For this, the token must be able to write to **both** repositories: `billing-data` and `billing` (Contents: Read and write). It is set up automatically the next time the owner logs in with the master password on a connected device; then set the staff password once more in Settings.
+
+Because the encrypted file is public, a strong staff password matters: at least 8 characters, mixing letters and numbers.
+
 ## Logins and passwords
 
 Everyone logs in with **their name** (printed on the bills they make) and a password:

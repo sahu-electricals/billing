@@ -10,6 +10,7 @@ export const TOKEN = "test-token";
 
 export function startMock({ port = 0, delay = 0 } = {}) {
   const blobs = new Map(); // sha -> Buffer
+  const site = new Map(); // the website repo: file -> { text, sha }
   const trees = new Map(); // sha -> Map(path -> blob sha)
   const commits = new Map(); // sha -> { tree, parents, message }
   let head = null; // null = empty repository
@@ -54,6 +55,11 @@ export function startMock({ port = 0, delay = 0 } = {}) {
       res.end(body === undefined ? undefined : Buffer.isBuffer(body) || typeof body === "string" ? body : JSON.stringify(body));
     };
     if (req.method === "OPTIONS") return send(204);
+    // The website itself (GitHub Pages): public, no token.
+    if (req.url.startsWith("/site/")) {
+      const f = site.get(req.url.slice(6).split("?")[0]);
+      return f ? send(200, f.text, { "Content-Type": "application/json" }) : send(404, "Not Found");
+    }
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return send(401, { message: "Bad credentials" });
     if (delay) await new Promise((r) => setTimeout(r, Math.random() * delay));
 
@@ -61,9 +67,23 @@ export function startMock({ port = 0, delay = 0 } = {}) {
     for await (const c of req) chunks.push(c);
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null;
     const url = new URL(req.url, "http://x");
-    const m = url.pathname.match(/^\/repos\/[^/]+\/[^/]+\/(.*)$/);
+    const m = url.pathname.match(/^\/repos\/[^/]+\/([^/]+)\/(.*)$/);
     if (!m) return send(404, { message: "Not Found" });
-    const path = m[1];
+    const path = m[2];
+
+    // The website's repository ("billing"): only plain file reads and writes.
+    if (m[1] === "billing") {
+      const file = decodeURIComponent(path.replace(/^contents\//, ""));
+      const cur = site.get(file);
+      if (req.method === "PUT") {
+        if (cur && body.sha !== cur.sha) return send(409, { message: "sha does not match" });
+        const text = Buffer.from(body.content, "base64").toString();
+        const sha = createHash("sha1").update(text + Date.now()).digest("hex");
+        site.set(file, { text, sha });
+        return send(cur ? 200 : 201, { content: { sha } });
+      }
+      return cur ? send(200, { sha: cur.sha, content: Buffer.from(cur.text).toString("base64") }) : send(404, { message: "Not Found" });
+    }
     const raw = (req.headers.accept ?? "").includes("raw");
 
     if (path === "git/ref/heads/main" && req.method === "GET") {

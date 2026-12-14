@@ -10,6 +10,7 @@ export const GITHUB = {
   owner: "sahu-electricals",
   repo: "billing-data",
   branch: "main",
+  appRepo: "billing", // this website; holds access.json (the encrypted token)
 };
 
 // The bill's default shop details. Settings → Bill design can change them for everyone.

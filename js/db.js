@@ -11,6 +11,7 @@ const API_KEY = "sahu.apiBase"; // only for testing against a fake GitHub
 let conn = null;
 
 export const hasToken = () => Boolean(localStorage.getItem(TOKEN_KEY));
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export function setToken(token) {
   if (token) localStorage.setItem(TOKEN_KEY, token.trim());
   else localStorage.removeItem(TOKEN_KEY);
