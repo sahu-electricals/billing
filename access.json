@@ -2,8 +2,8 @@
  "v": 1,
  "note": "Encrypted. Opens only with the shop's passwords.",
  "token": {
-  "iv": "8oiAsJ+SXiSQs8Q7",
-  "ct": "r6/+DvpYu3R+yB2Yf0gnJF4ZbUZYwLNioON17BmW77gUv2NYT0xfPQkyjhzooxTEpsAImyaliUd7ojugQO7KMtGT25Ml2C3ZaFxuLAdb+oojbWRvZxBKQeXnTbVel4hNIVf//hC+xpNVHFyNfw=="
+  "iv": "4B2NzKixTW06CZTd",
+  "ct": "pbyM5IBjlR3wuz0FYiRpUQVkTcW2zTh5oHQ/jF+8VGsBH0dpoIZFWub6kPbXk9v1Ssa4sf3IBziS19Cbm+IADt83EZF1G75deRAWqRQiaR+bMDhlWKCWVS3CEw7jRGNO3NrypE1TZ4uJmPY4QA=="
  },
  "keys": {
   "master": {
@@ -11,7 +11,13 @@
    "iter": 600000,
    "iv": "7FxTDyc6lkWYF6OP",
    "ct": "lTOPie/WbaNfJ74wPvAql1UrufNbOo3uXRhZaHZPzrHvW5F2In5GslHPY/aeO+1L"
+  },
+  "staff": {
+   "salt": "HjiD9YrZtmW44qI+6gcnZA==",
+   "iter": 600000,
+   "iv": "qBlCBB0YehyPIA1X",
+   "ct": "mCrLi80hzUMpD9nqo8rjIVxA2ABP3hbNwSYgkO0XhLY46IoGU8Lil0kcbaTo9gEw"
   }
  },
- "updatedAt": 1797229934911
+ "updatedAt": 1797230023401
 }
